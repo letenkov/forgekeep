@@ -1,0 +1,23 @@
+name: Go checks
+description: Check formatting, vet, test with and without race detection, and build the CLI
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version: stable
+        cache: true
+        cache-dependency-path: go.mod
+    - name: Check formatting
+      shell: bash
+      run: |
+        files=$(gofmt -l .)
+        test -z "$files" || { echo "$files"; exit 1; }
+    - shell: bash
+      run: go vet ./...
+    - shell: bash
+      run: go test -count=1 ./...
+    - shell: bash
+      run: go test -race -count=1 ./...
+    - shell: bash
+      run: go build ./cmd/forgekeep
