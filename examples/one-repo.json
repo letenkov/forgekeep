@@ -1,0 +1,10 @@
+{
+  "profiles": [
+    {
+      "login": "sample-alfa",
+      "mode": "auth",
+      "token_env": "FORGEKEEP_TOKEN_SAMPLE_ALFA",
+      "include": ["sample-alfa/selected"]
+    }
+  ]
+}

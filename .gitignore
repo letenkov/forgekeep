@@ -10,5 +10,6 @@
 .DS_Store
 
 !examples/profiles.json
+!examples/one-repo.json
 
 /dist/
