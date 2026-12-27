@@ -8,13 +8,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/go-checks
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: true
+          cache-dependency-path: go.mod
+      - name: Check formatting
+        shell: bash
+        run: |
+          files=$(gofmt -l .)
+          test -z "$files" || { echo "$files"; exit 1; }
+      - shell: bash
+        run: go vet ./...
+      - shell: bash
+        run: go test -count=1 ./...
+      - shell: bash
+        run: go test -race -count=1 ./...
+      - shell: bash
+        run: go build ./cmd/forgekeep
 
   build:
     needs: test
