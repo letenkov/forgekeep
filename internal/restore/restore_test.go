@@ -151,8 +151,38 @@ func TestRestoreOffline(t *testing.T) {
 	if err != nil || bytes.Contains(html, []byte("<script>")) || !bytes.Contains(html, []byte("&lt;script&gt;")) {
 		t.Fatal("unsafe or missing HTML")
 	}
+	marker := filepath.Join(dst, "local.txt")
+	write(t, marker, "local changes")
 	if err := Run(t.Context(), a, "demo/project", dst); err == nil {
 		t.Fatal("overwrote destination")
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "local changes" {
+		t.Fatal("failed restore modified the existing destination")
+	}
+	for _, file := range []string{"git.bundle", "wiki.bundle"} {
+		t.Run(file, func(t *testing.T) {
+			root := t.TempDir()
+			copyRun := filepath.Join(root, "runs", filepath.Base(a))
+			if err := os.CopyFS(root, os.DirFS(opt.Vault)); err != nil {
+				t.Fatal(err)
+			}
+			if err := vault.Execute(t.Context(), vault.Options{Run: copyRun}); err != nil {
+				t.Fatalf("copy failed verification before damage: %v", err)
+			}
+			write(t, filepath.Join(copyRun, "repos", "42", file), "damaged")
+			assertRejectedBeforeWrite(t, copyRun)
+		})
+	}
+}
+
+func assertRejectedBeforeWrite(t *testing.T, run string) {
+	t.Helper()
+	dst := filepath.Join(t.TempDir(), "new")
+	if err := Run(t.Context(), run, "demo/project", dst); err == nil {
+		t.Fatal("accepted damaged archive")
+	}
+	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+		t.Fatal("created output before verification")
 	}
 }
 
@@ -178,13 +208,7 @@ func TestInvalidPathsAndDamage(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(a, "manifest.json"), "{}")
-	out := filepath.Join(dir, "damaged")
-	if Run(t.Context(), a, "demo/project", out) == nil {
-		t.Fatal("accepted damaged archive")
-	}
-	if _, err := os.Stat(out); !os.IsNotExist(err) {
-		t.Fatal("created output before verification")
-	}
+	assertRejectedBeforeWrite(t, a)
 }
 
 func TestRestoreLFS(t *testing.T) {
@@ -220,9 +244,7 @@ func TestRestoreLFS(t *testing.T) {
 		}
 	}
 	write(t, filepath.Join(opt.Vault, "objects", "sha256", oid[:2], oid), "corrupt")
-	if Run(t.Context(), path, "demo/project", dst+"2") == nil {
-		t.Fatal("accepted corrupt LFS")
-	}
+	assertRejectedBeforeWrite(t, path)
 }
 
 func TestRejectGitSymlink(t *testing.T) {
