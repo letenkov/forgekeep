@@ -202,3 +202,28 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+func TestInconsistentLists(t *testing.T) {
+	for _, kind := range []string{"assets", "pulls"} {
+		t.Run(kind, func(t *testing.T) {
+			f := &fixture{t: t}
+			opt := options(t, f)
+			opt.Client.HTTP.Transport = fakeAPI(func(req *http.Request) *http.Response {
+				switch {
+				case kind == "assets" && strings.HasSuffix(req.URL.Path, "/releases"):
+					return response(200, `[{"id":11,"assets":[{"id":33,"name":"lost"}]}]`)
+				case kind == "pulls" && strings.HasSuffix(req.URL.Path, "/pulls"):
+					return response(200, "[]")
+				}
+				res, _ := f.RoundTrip(req)
+				return res
+			})
+			if err := Capture(t.Context(), opt); err == nil {
+				t.Fatal("missing record accepted")
+			}
+			if kind == "assets" && !strings.Contains(contents(t, opt, "missing"), "lost") {
+				t.Fatal("missing attachment not reported")
+			}
+		})
+	}
+}

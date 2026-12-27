@@ -179,8 +179,11 @@ func (x *exporter) resources(since string, repo record) {
 		issues += "&" + since
 		comments += "?" + since
 	}
+	// A PR has a different REST ID in the issues feed. Match by number.
+	expected := map[string]bool{}
 	x.list("issues", issues, func(r record) {
 		if _, isPR := r["pull_request"]; isPR {
+			expected[r.str("number")] = true
 			delete(x.rows["issues"], r.str("id"))
 			return
 		}
@@ -188,7 +191,13 @@ func (x *exporter) resources(since string, repo record) {
 	})
 	x.list("comments", comments, nil)
 	x.list("commit_comments", "/comments", nil)
-	x.list("pulls", "/pulls?state=all", nil)
+	x.list("pulls", "/pulls?state=all", func(r record) {
+		delete(expected, r.str("number"))
+		x.add("pulls", r)
+	})
+	if len(expected) > 0 {
+		x.fail("pulls")
+	}
 	x.list("review_comments", "/pulls/comments", nil)
 	x.pullDetails()
 	if repo["has_discussions"] == true {
@@ -216,14 +225,23 @@ func (x *exporter) pullDetails() {
 	}
 }
 func (x *exporter) releases() {
-	x.list("releases", "/releases", func(r record) { delete(r, "assets"); x.add("releases", r) })
+	x.list("releases", "/releases", nil)
 	for _, release := range x.rows["releases"] {
 		n, err := strconv.ParseInt(release.str("id"), 10, 64)
 		if err != nil || n <= 0 {
 			x.fail("releases")
 			continue
 		}
+		expected := map[string]record{}
+		embedded, _ := release["assets"].([]any)
+		delete(release, "assets")
+		for _, asset := range embedded {
+			fields, _ := asset.(map[string]any)
+			row := record(fields)
+			expected[row.str("id")] = row
+		}
 		x.list("assets", fmt.Sprintf("/releases/%d/assets", n), func(r record) {
+			delete(expected, r.str("id"))
 			r["release_id"] = n
 			if err := x.download(r); err != nil {
 				x.fail("assets")
@@ -231,6 +249,10 @@ func (x *exporter) releases() {
 			}
 			x.add("assets", r)
 		})
+		for id, asset := range expected {
+			x.fail("assets")
+			x.add("missing", record{"id": id, "name": asset.str("name"), "release_id": n, "reason": "asset missing from list"})
+		}
 	}
 }
 
