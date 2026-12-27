@@ -151,7 +151,7 @@ func Execute(ctx context.Context, opt Options) error {
 		return err
 	}
 	if _, err = os.Lstat(filepath.Join(v.path, "COMPLETE")); opt.Resolve == nil || !os.IsNotExist(err) {
-		return v.finish(true)
+		return v.finish(ctx, true)
 	}
 	if (v.plan.Metadata || v.plan.Extras != nil) && v.HTTP == nil {
 		return errors.New("missing metadata client")
@@ -249,7 +249,7 @@ func (v *run) backup(ctx context.Context) error {
 			return err
 		}
 	}
-	return v.finish(false)
+	return v.finish(ctx, false)
 }
 
 func (v *run) save(ctx context.Context, e *plan.Entry) (string, string) {

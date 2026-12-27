@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -70,5 +72,39 @@ func TestLFSIntegrity(t *testing.T) {
 	}
 	if ValidateLFS(dir, index) == nil || storeObject(dir, path, oid, 7) == nil {
 		t.Fatal("accepted corrupt LFS object")
+	}
+}
+
+func TestMissingGitLFS(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	r := repository{ctx: t.Context(), dir: dir}
+	if _, err = r.git("init", "--template="); err != nil {
+		t.Fatal(err)
+	}
+	ptr := "version https://git-lfs.github.com/spec/v1\noid sha256:" + strings.Repeat("a", 64) + "\nsize 12\n"
+	if err = os.WriteFile(filepath.Join(dir, "asset"), []byte(ptr), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.git("add", "asset"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor arg do if [ \"$arg\" = lfs ]; then exit 1; fi; done\nexec \"" + git + "\" \"$@\"\n"
+	if err = os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if err := r.lfs(t.TempDir(), map[string]int64{}); err == nil || err.Error() != "Git LFS required" {
+		t.Fatalf("expected LFS error: %v", err)
 	}
 }

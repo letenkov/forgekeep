@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -150,7 +151,7 @@ func (v *run) summary() ([]byte, []byte, error) {
 func put(path string, b []byte) error {
 	return gitstore.Atomic(path, func(w io.Writer) error { _, err := w.Write(b); return err })
 }
-func (v *run) finish(verify bool) error {
+func (v *run) finish(ctx context.Context, verify bool) error {
 	data, sums, err := v.summary()
 	if err != nil {
 		return err
@@ -166,7 +167,8 @@ func (v *run) finish(verify bool) error {
 			if err := put(path, item.data); err != nil {
 				return err
 			}
-		} else if !same(path, item.data) {
+		}
+		if !same(path, item.data) {
 			return errors.New("invalid " + item.name)
 		}
 	}
@@ -177,6 +179,14 @@ func (v *run) finish(verify bool) error {
 			return err
 		}
 		fmt.Fprintf(&marker, "%s  %s\n", hash, name)
+	}
+	// A long download may outlive edits to the run directory.
+	current, _, err := gitstore.Digest(filepath.Join(v.path, "plan.json"))
+	if err != nil || current != v.hash || !same(filepath.Join(v.path, "plan.sha256"), []byte(v.hash)) {
+		return errors.New("plan changed during run")
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	path := filepath.Join(v.path, "COMPLETE")
 	if !verify {

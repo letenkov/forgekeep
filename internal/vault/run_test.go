@@ -242,3 +242,28 @@ func TestLocalLFS(t *testing.T) {
 	}
 	execute(t, Options{Run: path}, false)
 }
+
+func TestPlanChangeDuringBackup(t *testing.T) {
+	opt, _ := setup(t)
+	resolve := opt.Resolve
+	opt.Resolve = func(ctx context.Context, e *plan.Entry, a plan.Account) (gitstore.Source, error) {
+		files, err := filepath.Glob(filepath.Join(opt.Vault, "runs", "*", "plan.json"))
+		if err != nil || len(files) != 1 {
+			return gitstore.Source{}, errors.New("fixture setup failed")
+		}
+		if err := os.WriteFile(files[0], []byte("{}"), 0600); err != nil {
+			return gitstore.Source{}, err
+		}
+		return resolve(ctx, e, a)
+	}
+	var buf bytes.Buffer
+	opt.Output = &buf
+	err := Execute(t.Context(), opt)
+	if err == nil || !strings.Contains(err.Error(), "plan changed") {
+		t.Fatalf("expected changed plan error, got %v", err)
+	}
+	marker := filepath.Join(strings.TrimSpace(buf.String()), "COMPLETE")
+	if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+		t.Fatal("false COMPLETE")
+	}
+}
