@@ -43,7 +43,11 @@ func setup(t *testing.T) (Options, string) {
 		t.Fatal(err)
 	}
 	opt.Resolve = func(context.Context, *plan.Entry, plan.Account) (gitstore.Source, error) {
-		u := url.URL{Scheme: "file", Path: filepath.ToSlash(src)}
+		path := filepath.ToSlash(src)
+		if !strings.HasPrefix(path, "/") {
+			path = "/" + path
+		}
+		u := url.URL{Scheme: "file", Path: path}
 		return gitstore.Source{URL: u.String()}, nil
 	}
 	return opt, src

@@ -8,10 +8,14 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/letenkov/forgekeep/internal/restore"
 	"github.com/letenkov/forgekeep/internal/vault"
 )
 
 func archive(ctx context.Context, args []string, h *http.Client, w io.Writer) int {
+	if args[0] == "restore" || args[0] == "compare" {
+		return offline(ctx, args, w)
+	}
 	opt := vault.Options{HTTP: h, Output: w, Warnings: os.Stderr, Resolve: vault.GitHub(h)}
 	if args[0] == "backup" {
 		flags := flag.NewFlagSet("backup", flag.ContinueOnError)
@@ -48,6 +52,33 @@ func archive(ctx context.Context, args []string, h *http.Client, w io.Writer) in
 	}
 	if err := vault.Execute(ctx, opt); err != nil {
 		fmt.Fprintln(w, err)
+		return 2
+	}
+	return 0
+}
+
+func offline(ctx context.Context, args []string, w io.Writer) int {
+	var err error
+	if args[0] == "compare" {
+		if len(args) != 3 {
+			return 1
+		}
+		err = restore.Compare(ctx, args[1], args[2], w)
+	} else {
+		if len(args) < 3 {
+			return 1
+		}
+		flags := flag.NewFlagSet("restore", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		name := flags.String("repo", "", "repository name")
+		to := flags.String("to", "", "new destination")
+		if flags.Parse(args[2:]) != nil || flags.NArg() != 0 || *name == "" || *to == "" {
+			return 1
+		}
+		err = restore.Run(ctx, args[1], *name, *to)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	return 0

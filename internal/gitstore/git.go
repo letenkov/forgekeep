@@ -52,6 +52,10 @@ func (r repository) command(args ...string) *exec.Cmd {
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
 		"-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
 		"-c", "fetch.fsckObjects=true", "-c", "gc.auto=0"}
+	if r.source.URL == "" {
+		opts = append(opts, "-c", "protocol.https.allow=never",
+			"-c", "core.protectHFS=true", "-c", "core.protectNTFS=true")
+	}
 	if strings.HasPrefix(r.source.URL, "file://") {
 		opts = append(opts, "-c", "protocol.file.allow=always")
 	}

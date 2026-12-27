@@ -10,3 +10,5 @@
 .DS_Store
 
 !examples/profiles.json
+
+/dist/

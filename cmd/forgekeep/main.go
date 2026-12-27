@@ -88,7 +88,11 @@ func run(args []string, h *http.Client, w io.Writer) int {
 	return status
 }
 func archiveCommand(name string) bool {
-	return name == "backup" || name == "resume" || name == "verify"
+	switch name {
+	case "backup", "resume", "verify", "restore", "compare":
+		return true
+	}
+	return false
 }
 
 func main() {
@@ -106,7 +110,9 @@ func main() {
 			fmt.Fprintln(os.Stderr, `Usage: forgekeep backup --plan FILE --vault DIR [--workers N]
   [--metadata] [--incremental RUN] [--accounts] [--orgs LIST]
   [--runs N] [--logs N] [--artifacts N] [--packages N] [--images N] [--pages N] [--max-bytes N]
-  forgekeep resume RUN | verify RUN`)
+  forgekeep resume RUN | verify RUN
+  forgekeep restore RUN --repo OWNER/NAME --to NEW_DIR
+  forgekeep compare OLD_RUN NEW_RUN`)
 		}
 		os.Exit(status)
 	}

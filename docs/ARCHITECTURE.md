@@ -70,3 +70,7 @@ vault/
 - [Организации](https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-the-authenticated-user)
 - [Projects API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)
 - [Actions secrets](https://docs.github.com/en/rest/actions/secrets#get-a-repository-secret)
+
+## Чтение архива M5
+
+internal/restore открывает каталог запуска через автономную проверку internal/vault. Для выбора проекта используется имя из плана, для пути на диске только числовой ID. internal/gitstore импортирует bundle в новый Git-репозиторий и проверяет ссылки и HEAD. Файлы записываются через git cat-file без применения фильтров checkout. Индекс HTML экранирует текст. [Формат результата и сравнения](RESTORE.md).

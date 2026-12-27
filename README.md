@@ -81,6 +81,17 @@ The second command starts a separate backup with optional downloads for personal
 
 Read `coverage.json` even if the run has a `COMPLETE` marker. Optional resources may be denied, expired, filtered or limited. Store the archive on a private disk. Logs, images and other user-generated files can contain sensitive data. See [coverage, supported registries and limits](docs/ACCOUNTS.md).
 
+## Offline recovery and comparison (M5)
+
+Use a verified versioned run and a new destination outside the vault. Replace the example paths and repository name with your own. The original mirror cache and GitHub credentials are unnecessary.
+
+```sh
+./forgekeep restore /archive/vault/runs/RUN --repo sample-alfa/project --to "./Recovered project"
+./forgekeep compare /archive/vault/runs/OLD /archive/vault/runs/NEW
+```
+
+Open `repository/` for the working copy, `wiki/` for the saved wiki and `index.html` for the repository metadata. Restore rejects existing destinations and symlinks in the selected tree. Automatic pruning is disabled. See [recovery details](docs/RESTORE.md), [permissions](docs/PERMISSIONS.md) and [scheduling and builds](docs/OPERATIONS.md).
+
 ## Git snapshots (legacy inventory workflow)
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
