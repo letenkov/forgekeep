@@ -126,6 +126,16 @@ func Pages[T any](ctx context.Context, c Client, path string, visit func(T) erro
 	return pages(ctx, c, path, "", visit)
 }
 
+// OrganizationRepos binds numeric pagination links to the ID from the membership list.
+func OrganizationRepos[T any](ctx context.Context, c Client, login string, id int64, visit func(T) error) error {
+	path := "/orgs/" + login + "/repos?type=all&sort=full_name"
+	alias := ""
+	if id > 0 {
+		alias = fmt.Sprintf("/organizations/%d/repos", id)
+	}
+	return pages(ctx, c, path, alias, visit)
+}
+
 // RepositoryPages accepts the canonical numeric path only for the checked repository.
 func RepositoryPages[T any](ctx context.Context, c Client, path string, id int64, visit func(T) error) error {
 	parts := strings.SplitN(strings.SplitN(path, "?", 2)[0], "/", 5)

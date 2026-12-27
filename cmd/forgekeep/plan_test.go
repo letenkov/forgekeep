@@ -69,3 +69,53 @@ func TestPlanAndDoctor(t *testing.T) {
 		t.Fatal("overwrote output")
 	}
 }
+
+func TestOrganizationPagination(t *testing.T) {
+	for _, tc := range []struct {
+		name, membership, next string
+		wantCode               int
+	}{
+		{"same organization", `{"login":"Team","id":42}`, "/organizations/42/repos", 0},
+		{"other organization", `{"login":"Team","id":42}`, "/organizations/43/repos", 2},
+		{"missing ID", `{"login":"Team"}`, "/organizations/42/repos", 2},
+		{"different endpoint", `{"login":"Team","id":42}`, "/organizations/42/members", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := filepath.Join(t.TempDir(), "profiles.json")
+			if err := os.WriteFile(config, []byte(`{"profiles":[{"login":"sample","mode":"public"}]}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			visited := false
+			h := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case "/users/sample/repos":
+					return response(200, "[]")
+				case "/users/sample/orgs":
+					return response(200, "["+tc.membership+"]")
+				case "/orgs/Team/repos":
+					res, err := response(200, `[{"id":1,"full_name":"team/one"}]`)
+					res.Header = http.Header{"Link": {`<https://api.github.com` + tc.next + `?page=2>; rel="next"`}}
+					return res, err
+				case "/organizations/42/repos":
+					if tc.wantCode != 0 || visited || r.URL.Query().Get("type") != "all" || r.URL.Query().Get("sort") != "full_name" {
+						t.Fatal("unexpected second page")
+					}
+					visited = true
+					return response(200, `[{"id":2,"full_name":"team/two"}]`)
+				default:
+					t.Fatalf("unexpected path %s", r.URL.Path)
+					return nil, nil
+				}
+			})}
+			var buf bytes.Buffer
+			code := run([]string{"doctor", "--config", config}, h, &buf)
+			var p plan.Plan
+			if err := json.Unmarshal(buf.Bytes(), &p); err != nil {
+				t.Fatal(err)
+			}
+			if code != tc.wantCode || p.Partial != (code == 2) || visited != (tc.wantCode == 0) || (visited && p.Unique != 2) {
+				t.Fatalf("exit=%d partial=%v visited=%v unique=%d", code, p.Partial, visited, p.Unique)
+			}
+		})
+	}
+}

@@ -53,7 +53,10 @@ func (s *Result) record(err error) {
 	}
 }
 
-type identity struct{ Login string }
+type identity struct {
+	Login string
+	ID    int64
+}
 
 func Scan(ctx context.Context, h *http.Client, p Profile) Result {
 	s := Result{Repos: []Repo{}, Orgs: map[string]*Org{}, Memberships: []string{}, Errors: []string{}}
@@ -98,12 +101,14 @@ func Scan(ctx context.Context, h *http.Client, p Profile) Result {
 		return nil
 	}
 	s.record(github.Pages(ctx, c, repos, add))
+	membershipIDs := make(map[string]int64)
 	s.record(github.Pages(ctx, c, base+"/orgs", func(org identity) error {
 		if !LoginPattern.MatchString(org.Login) {
 			return fmt.Errorf("invalid organization")
 		}
 		o := s.org(org.Login)
 		if !o.Membership {
+			membershipIDs[o.Login] = org.ID
 			s.Memberships = append(s.Memberships, org.Login)
 		}
 		o.Membership = true
@@ -121,10 +126,11 @@ func Scan(ctx context.Context, h *http.Client, p Profile) Result {
 			s.record(ctx.Err())
 			break
 		}
-		err := github.Pages(ctx, c, "/orgs/"+login+"/repos?type=all&sort=full_name", add)
-		s.org(login).Error = ""
+		o := s.org(login)
+		err := github.OrganizationRepos(ctx, c, login, membershipIDs[o.Login], add)
+		o.Error = ""
 		if err != nil {
-			s.org(login).Error = err.Error()
+			o.Error = err.Error()
 			s.record(err)
 		}
 	}
