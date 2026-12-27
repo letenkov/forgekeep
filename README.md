@@ -2,6 +2,8 @@
 
 Inventory multiple GitHub accounts and save verified, local Git mirrors. Written in Go with the standard library. MIT licensed. Early preview.
 
+See the [release roadmap](ROADMAP.md) and [verification history](docs/STATUS.md).
+
 ## Quick start
 
 Requires Go 1.24+ and Git. Run in a trusted environment. Keep all inventories and snapshots outside the source tree on a private, encrypted disk.
