@@ -3,7 +3,7 @@
 set -eu
 out=${1:-dist}
 mkdir "$out"
-export CGO_ENABLED=0
+export CGO_ENABLED=0 LC_ALL=C
 for platform in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64
 do
     os=${platform%/*}

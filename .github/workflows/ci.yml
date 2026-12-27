@@ -36,7 +36,23 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-latest
+    if: github.event.deleted != true
     steps:
+      - name: Choose artifact name
+        id: artifact
+        shell: bash
+        run: |
+          name="forgekeep-$GITHUB_SHA"
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            tag=${GITHUB_REF#refs/tags/}
+            number='(0|[1-9][0-9]*)'
+            if ! [[ $tag =~ ^v$number\.$number\.$number$ ]]; then
+              echo "Expected a stable version tag like v1.2.3" >&2
+              exit 1
+            fi
+            name="forgekeep-$tag-$GITHUB_SHA"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -48,9 +64,10 @@ jobs:
             go.mod
             scripts/build.sh
       - run: sh scripts/build.sh
+      - run: sh scripts/verify-dist.sh dist
       - uses: actions/upload-artifact@v6
         with:
-          name: forgekeep-${{ github.sha }}
+          name: ${{ steps.artifact.outputs.name }}
           path: dist/
           if-no-files-found: error
           retention-days: 7

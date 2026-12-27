@@ -8,6 +8,8 @@ Forgekeep is a command-line tool for backing up GitHub.com repositories from mul
 
 **Early preview.** Build from source and test a restore before relying on a backup. The first release is in preparation. See the [changelog](CHANGELOG.md), [roadmap](ROADMAP.md) and [verification history](docs/STATUS.md).
 
+For stable version tags such as `v0.1.0`, CI prepares a candidate archive with six unsigned binaries and `SHA256SUMS`. Extract it into an empty directory and run `sh scripts/verify-dist.sh /path/to/extracted` from the matching checkout. Publication requires manual approval.
+
 ## What you can recover
 
 | Data | Result |
