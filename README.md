@@ -67,6 +67,20 @@ Add `--metadata` to capture GitHub data alongside Git. This is opt-in because it
 
 The export includes repository details and topics, labels, milestones, issues, pull requests, comments, reviews, review threads, discussions, releases and assets. Check `metadata/summary.json` and `metadata/missing.jsonl` under each repository. Links to uploads in Markdown are reported separately. A failed asset or partial API response prevents completion. See [export format and retry behavior](docs/METADATA.md).
 
+## Accounts and organizations (M4)
+
+These options add exports to a versioned backup. Start with a small plan. Choose only organizations you are authorized to archive. List each one in the profile configuration before planning and again in `--orgs`. Names below are fictional.
+
+```sh
+./forgekeep backup --plan ../plan.json --vault ../vault --accounts --orgs sample-team
+./forgekeep backup --plan ../plan.json --vault ../vault --runs 10 --logs 2 \
+  --artifacts 3 --pages 1 --packages 2 --images 1 --max-bytes 268435456
+```
+
+The second command starts a separate backup with optional downloads for personal repositories and accounts. Add `--orgs` to include authorized organizations. Add `--metadata` to either command for M3 data. All additional exports are disabled by default.
+
+Read `coverage.json` even if the run has a `COMPLETE` marker. Optional resources may be denied, expired, filtered or limited. Store the archive on a private disk. Logs, images and other user-generated files can contain sensitive data. See [coverage, supported registries and limits](docs/ACCOUNTS.md).
+
 ## Git snapshots (legacy inventory workflow)
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.

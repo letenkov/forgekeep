@@ -62,11 +62,29 @@ type Entry struct {
 	discovery.Repo
 	Sources map[string][]string `json:"sources"`
 }
+type Extras struct {
+	Accounts  bool   `json:"accounts"`
+	Orgs      string `json:"orgs"`
+	Runs      int    `json:"runs"`
+	Logs      int    `json:"logs"`
+	Artifacts int    `json:"artifacts"`
+	Packages  int    `json:"packages"`
+	Images    int    `json:"images"`
+	Pages     int    `json:"pages"`
+	Bytes     int64  `json:"bytes"`
+}
+
+func (e Extras) Enabled() bool {
+	e.Bytes = 0
+	return e != (Extras{})
+}
+
 type Plan struct {
-	Metadata bool   `json:"metadata,omitempty"`
-	Previous string `json:"previous_run,omitempty"`
-	Version  int    `json:"plan_version"`
-	Partial  bool   `json:"partial"`
+	Extras   *Extras `json:"extras,omitempty"`
+	Metadata bool    `json:"metadata,omitempty"`
+	Previous string  `json:"previous_run,omitempty"`
+	Version  int     `json:"plan_version"`
+	Partial  bool    `json:"partial"`
 	Counts
 	Free        *uint64   `json:"free_bytes"`
 	LFS         *uint64   `json:"lfs_bytes"`

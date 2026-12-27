@@ -21,6 +21,7 @@ import (
 )
 
 type Options struct {
+	Extras           plan.Extras
 	HTTP             *http.Client
 	Metadata         bool
 	Previous         string
@@ -28,6 +29,7 @@ type Options struct {
 	Workers          int
 	Resolve          Resolver
 	Output           io.Writer
+	Warnings         io.Writer
 }
 
 type run struct {
@@ -67,6 +69,10 @@ func Execute(ctx context.Context, opt Options) error {
 		}
 		if err = read(opt.Plan, &v.plan); err != nil {
 			return errors.New("cannot read plan")
+		}
+		v.plan.Extras = nil
+		if opt.Extras.Enabled() {
+			v.plan.Extras = &opt.Extras
 		}
 		v.plan.Metadata = opt.Metadata || opt.Previous != ""
 		v.plan.Previous = ""
@@ -147,7 +153,7 @@ func Execute(ctx context.Context, opt Options) error {
 	if _, err = os.Lstat(filepath.Join(v.path, "COMPLETE")); opt.Resolve == nil || !os.IsNotExist(err) {
 		return v.finish(true)
 	}
-	if v.plan.Metadata && v.HTTP == nil {
+	if (v.plan.Metadata || v.plan.Extras != nil) && v.HTTP == nil {
 		return errors.New("missing metadata client")
 	}
 	if v.plan.Previous != "" {
@@ -237,6 +243,11 @@ func (v *run) backup(ctx context.Context) error {
 	}
 	if failed != 0 {
 		return fmt.Errorf("%d failed, check journal.jsonl", failed)
+	}
+	if v.plan.Extras != nil {
+		if err := v.collect(ctx); err != nil {
+			return err
+		}
 	}
 	return v.finish(false)
 }

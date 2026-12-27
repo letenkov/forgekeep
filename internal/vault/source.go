@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/letenkov/forgekeep/internal/discovery"
+	"github.com/letenkov/forgekeep/internal/export"
 	"github.com/letenkov/forgekeep/internal/github"
 	"github.com/letenkov/forgekeep/internal/gitstore"
 	"github.com/letenkov/forgekeep/internal/plan"
@@ -44,7 +45,7 @@ func validate(p plan.Plan) error {
 			}
 		}
 	}
-	return nil
+	return export.Validate(p)
 }
 
 type Resolver func(context.Context, *plan.Entry, plan.Account) (gitstore.Source, error)
@@ -52,20 +53,9 @@ type Resolver func(context.Context, *plan.Entry, plan.Account) (gitstore.Source,
 func GitHub(h *http.Client) Resolver {
 	return func(ctx context.Context, e *plan.Entry, a plan.Account) (gitstore.Source, error) {
 		var s gitstore.Source
-		c := github.Client{HTTP: h}
-		if a.Mode == "auth" {
-			p := discovery.Profile{Login: a.Login, Mode: a.Mode, Env: a.Env, GH: a.GH}
-			if p.Env == "" && !p.GH {
-				p.Env = "FORGEKEEP_TOKEN_" + strings.ToUpper(strings.ReplaceAll(a.Login, "-", "_"))
-			}
-			c.Token = p.Token(ctx)
-			var me struct{ Login string }
-			if c.Token == "" || strings.ContainsAny(c.Token, "\r\n\x00") {
-				return s, errors.New("missing or invalid credential")
-			}
-			if _, err := c.Get(ctx, "/user", &me); err != nil || !strings.EqualFold(a.Login, me.Login) {
-				return s, errors.New("identity check failed")
-			}
+		c, err := accountClient(ctx, h, a)
+		if err != nil {
+			return s, err
 		}
 		var repo struct {
 			ID   int64
@@ -80,4 +70,24 @@ func GitHub(h *http.Client) Resolver {
 		}
 		return gitstore.Source{URL: "https://github.com/" + e.Name + ".git", Token: c.Token, Wiki: *repo.Wiki}, nil
 	}
+}
+
+func accountClient(ctx context.Context, h *http.Client, a plan.Account) (github.Client, error) {
+	c := github.Client{HTTP: h}
+	if a.Mode == "auth" {
+		p := discovery.Profile{Login: a.Login, Mode: a.Mode, Env: a.Env, GH: a.GH}
+		if p.Env == "" && !p.GH {
+			p.Env = "FORGEKEEP_TOKEN_" + strings.ToUpper(strings.ReplaceAll(a.Login, "-", "_"))
+		}
+		c.Token = p.Token(ctx)
+		var me struct{ Login string }
+		if c.Token == "" || strings.ContainsAny(c.Token, "\r\n\x00") {
+			return c, errors.New("missing or invalid credential")
+		}
+		if _, err := c.Get(ctx, "/user", &me); err != nil || !strings.EqualFold(a.Login, me.Login) {
+			return c, errors.New("identity check failed")
+		}
+	}
+
+	return c, nil
 }

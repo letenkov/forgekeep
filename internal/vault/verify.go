@@ -24,9 +24,10 @@ type receipt struct {
 	Files   map[string]string `json:"files"`
 }
 type manifest struct {
-	Version int       `json:"version"`
-	Plan    string    `json:"plan_sha256"`
-	Repos   []receipt `json:"repositories"`
+	Extra   map[string]string `json:"extra_files,omitempty"`
+	Version int               `json:"version"`
+	Plan    string            `json:"plan_sha256"`
+	Repos   []receipt         `json:"repositories"`
 }
 
 func read(path string, v any) error {
@@ -131,6 +132,16 @@ func (v *run) summary() ([]byte, []byte, error) {
 				continue
 			}
 			fmt.Fprintf(&sums, "%s  repos/%d/%s\n", hash, e.ID, file)
+		}
+	}
+	if v.plan.Extras != nil {
+		extra, err := v.checkExtras()
+		if err != nil {
+			return nil, nil, err
+		}
+		m.Extra = extra
+		for _, file := range slices.Sorted(maps.Keys(extra)) {
+			fmt.Fprintf(&sums, "%s  %s\n", extra[file], file)
 		}
 	}
 	data, err := json.Marshal(m)
