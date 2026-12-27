@@ -1,12 +1,18 @@
 package vault
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/letenkov/forgekeep/internal/discovery"
+	"github.com/letenkov/forgekeep/internal/gitstore"
 	"github.com/letenkov/forgekeep/internal/plan"
 )
 
@@ -39,5 +45,27 @@ func TestCheckSource(t *testing.T) {
 	s, err := GitHub(h)(t.Context(), e, a)
 	if err != nil || !s.Wiki || s.URL != "https://github.com/sample/r.git" || calls != 4 {
 		t.Fatal("source check failed")
+	}
+}
+
+func TestSourceFailureKeepsJournalPrivate(t *testing.T) {
+	opt, _ := setup(t)
+	const marker = "synthetic-private-diagnostic"
+	opt.Resolve = func(context.Context, *plan.Entry, plan.Account) (gitstore.Source, error) {
+		return gitstore.Source{}, errors.New(marker)
+	}
+	var out bytes.Buffer
+	opt.Output = &out
+	err := Execute(t.Context(), opt)
+	if err == nil || strings.Contains(err.Error()+out.String(), marker) {
+		t.Fatal("expected sanitized failure")
+	}
+	run := strings.TrimSpace(out.String())
+	journal, err := os.ReadFile(filepath.Join(run, "journal.jsonl"))
+	if err != nil || bytes.Contains(journal, []byte(marker)) || !bytes.Contains(journal, []byte("source or identity unavailable")) {
+		t.Fatal("unexpected journal contents")
+	}
+	if _, err := os.Lstat(filepath.Join(run, "COMPLETE")); !os.IsNotExist(err) {
+		t.Fatal("unexpected completion")
 	}
 }

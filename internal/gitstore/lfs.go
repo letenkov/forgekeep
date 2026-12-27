@@ -142,7 +142,7 @@ func (r repository) lfs(objects string, index map[string]int64) error {
 	if strings.HasPrefix(r.source.URL, "file://") {
 		endpoint = r.source.URL
 	}
-	if _, err := r.git("-c", "lfs.url="+endpoint, "-c", "remote.origin.lfsurl="+endpoint,
+	if _, err := r.transfer("-c", "lfs.url="+endpoint, "-c", "remote.origin.lfsurl="+endpoint,
 		"-c", "lfs.basictransfersonly=true", "lfs", "fetch", "--all", "origin"); err != nil {
 		return errors.New("LFS fetch failed")
 	}

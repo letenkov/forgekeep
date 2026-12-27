@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,5 +136,33 @@ func TestNextPreservesSelection(t *testing.T) {
 	})}}
 	if err := Pages(t.Context(), c, "/repos/next/project/issues?state=all", func(int) error { return nil }); err != nil || calls != 2 {
 		t.Fatalf("pagination: %v requests: %d", err, calls)
+	}
+}
+
+func TestAPIProfilesIgnoreSharedCookies(t *testing.T) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar.SetCookies(u, []*http.Cookie{{Name: "session", Value: "synthetic"}})
+	h := &http.Client{Jar: jar, Transport: roundTrip(func(req *http.Request) *http.Response {
+		if req.Header.Get("Cookie") != "" {
+			t.Error("shared cookie sent to API")
+		}
+		return reply(200, "{}")
+	})}
+	c := Client{HTTP: h}
+	if _, err := c.Get(t.Context(), "/user", new(any)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.GraphQL(t.Context(), "query { viewer { login } }", nil, new(any)); err != nil {
+		t.Fatal(err)
+	}
+	if h.Jar != jar {
+		t.Fatal("modified shared HTTP client")
 	}
 }

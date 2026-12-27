@@ -256,19 +256,27 @@ func (x *exporter) releases() {
 	}
 }
 
-var links = regexp.MustCompile("https?://[^\\s<>\\x22)]+")
+var links = regexp.MustCompile("(?i)https?://[^\\s<>\\x22)]+")
 
-func clean(v any) any {
+func clean(v any, token string) any {
 	switch a := v.(type) {
 	case string:
+		if token != "" && strings.Contains(a, token) {
+			a = strings.ReplaceAll(a, token, "[redacted]")
+		}
 		return links.ReplaceAllStringFunc(a, func(raw string) string {
 			u, err := url.Parse(raw)
 			if err != nil {
-				return strings.SplitN(raw, "?", 2)[0]
+				return "[redacted URL]"
 			}
 			hasUser := u.User != nil
 			u.User = nil
-			for k := range u.Query() {
+			params, err := url.ParseQuery(u.RawQuery)
+			if err != nil {
+				u.RawQuery = ""
+				u.Fragment = ""
+			}
+			for k := range params {
 				key := strings.ToLower(k)
 				if strings.Contains(key, "signature") || strings.Contains(key, "token") || strings.HasPrefix(key, "x-amz-") ||
 					key == "jwt" || key == "sig" || key == "expires" || key == "policy" || strings.HasPrefix(key, "x-goog-") {
@@ -284,11 +292,11 @@ func clean(v any) any {
 		})
 	case map[string]any:
 		for k, val := range a {
-			a[k] = clean(val)
+			a[k] = clean(val, token)
 		}
 	case []any:
 		for i, val := range a {
-			a[i] = clean(val)
+			a[i] = clean(val, token)
 		}
 	}
 	return v
@@ -325,7 +333,7 @@ func (x *exporter) write() error {
 		err := gitstore.Atomic(filepath.Join(x.Dir, kind+".jsonl"), func(w io.Writer) error {
 			enc := json.NewEncoder(w)
 			for _, key := range slices.Sorted(maps.Keys(rows)) {
-				if err := enc.Encode(clean(map[string]any(rows[key]))); err != nil {
+				if err := enc.Encode(clean(map[string]any(rows[key]), x.Client.Token)); err != nil {
 					return err
 				}
 			}

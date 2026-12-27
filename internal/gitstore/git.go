@@ -48,22 +48,34 @@ type repository struct {
 }
 
 func (r repository) command(args ...string) *exec.Cmd {
-	opts := []string{"-c", "credential.helper=", "-c", "credential.helper=" + helper,
+	return r.gitCommand(false, args...)
+}
+
+// Only source transfers may use a credential or enable a remote protocol.
+func (r repository) gitCommand(transfer bool, args ...string) *exec.Cmd {
+	opts := []string{"-c", "credential.helper=",
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
-		"-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+		"-c", "protocol.allow=never",
 		"-c", "fetch.fsckObjects=true", "-c", "gc.auto=0"}
+	githubTransfer := transfer && strings.HasPrefix(r.source.URL, "https://github.com/")
+	if githubTransfer {
+		opts = append(opts, "-c", "protocol.https.allow=always", "-c", "credential.helper="+helper)
+	}
 	if r.source.URL == "" {
 		opts = append(opts, "-c", "protocol.https.allow=never",
 			"-c", "core.protectHFS=true", "-c", "core.protectNTFS=true")
 	}
-	if strings.HasPrefix(r.source.URL, "file://") {
+	if transfer && strings.HasPrefix(r.source.URL, "file://") {
 		opts = append(opts, "-c", "protocol.file.allow=always")
 	}
 	cmd := exec.CommandContext(r.ctx, "git", append(opts, args...)...)
 	cmd.Dir = r.dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull,
 		"GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", "GIT_NO_REPLACE_OBJECTS=1",
-		"GIT_ATTR_NOSYSTEM=1", "LC_ALL=C", "FORGEKEEP_SELECTED=" + r.source.Token}
+		"GIT_ATTR_NOSYSTEM=1", "LC_ALL=C"}
+	if githubTransfer && r.source.Token != "" {
+		cmd.Env = append(cmd.Env, "FORGEKEEP_SELECTED="+r.source.Token)
+	}
 	if root := os.Getenv("SystemRoot"); root != "" {
 		cmd.Env = append(cmd.Env, "SystemRoot="+root)
 	}
@@ -71,9 +83,17 @@ func (r repository) command(args ...string) *exec.Cmd {
 }
 
 func (r repository) git(args ...string) (string, error) {
-	b, err := r.command(args...).Output()
+	return gitOutput(r.command(args...), args[0])
+}
+
+func (r repository) transfer(args ...string) (string, error) {
+	return gitOutput(r.gitCommand(true, args...), args[0])
+}
+
+func gitOutput(cmd *exec.Cmd, operation string) (string, error) {
+	b, err := cmd.Output()
 	if err != nil {
-		return "", errors.New("git " + args[0] + " failed")
+		return "", errors.New("git " + operation + " failed")
 	}
 	return string(b), nil
 }
@@ -95,10 +115,10 @@ func (r repository) update(dest string) (Mirror, error) {
 	if _, err := r.git("config", "remote.origin.fetch", "+refs/*:refs/*"); err != nil {
 		return m, err
 	}
-	if _, err := r.git("fetch", "--prune", "--force", "--no-recurse-submodules", "origin"); err != nil {
+	if _, err := r.transfer("fetch", "--prune", "--force", "--no-recurse-submodules", "origin"); err != nil {
 		return m, err
 	}
-	head, err := r.git("ls-remote", "--symref", "origin", "HEAD")
+	head, err := r.transfer("ls-remote", "--symref", "origin", "HEAD")
 	if err != nil {
 		return m, err
 	}

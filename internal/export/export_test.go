@@ -227,3 +227,36 @@ func TestInconsistentLists(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateMetadataFields(t *testing.T) {
+	opt := options(t, &fixture{t: t})
+	opt.Client.HTTP.Transport = fakeAPI(func(req *http.Request) *http.Response {
+		switch req.URL.Path {
+		case "/repos/demo/project":
+			return response(200, `{"id":42}`)
+		case "/repos/demo/project/issues":
+			return response(200, `[{"id":1,"body":"keep this text","details":[{"note":"fixture-secret"}],"url":"HTTPS://example.invalid/path?sig=temporary"}]`)
+		}
+		return response(200, "[]")
+	})
+	if err := Capture(t.Context(), opt); err != nil {
+		t.Fatal(err)
+	}
+	raw := contents(t, opt, "issues")
+	if !strings.Contains(raw, "keep this text") || !strings.Contains(raw, "[redacted]") || !strings.Contains(raw, "example.invalid/path") {
+		t.Fatal("unexpected metadata filtering")
+	}
+}
+
+func TestMetadataURLCleaning(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"https://example.invalid/path?query=ok#note", "https://example.invalid/path?query=ok#note"},
+		{"HTTPS://example.invalid/path?SIG=temporary", "https://example.invalid/path"},
+		{"https://example.invalid/path?sig=%zz", "https://example.invalid/path"},
+		{"https://example.invalid/%zz?sig=temporary", "[redacted URL]"},
+	} {
+		if got := clean(tc.input, ""); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

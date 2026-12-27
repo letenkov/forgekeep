@@ -281,3 +281,48 @@ func TestActionsIncompletePages(t *testing.T) {
 		t.Error("accepted unknown profile")
 	}
 }
+
+func TestDownloadRedirectPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, target string
+		allowed      bool
+	}{
+		{"storage", "https://objects.githubusercontent.com/item", true},
+		{"plaintext", "http://objects.githubusercontent.com/item", false},
+		{"other host", "https://example.invalid/item", false},
+		{"custom port", "https://objects.githubusercontent.com:8443/item", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			h := &http.Client{Transport: fakeAPI(func(r *http.Request) *http.Response {
+				calls++
+				if calls == 1 {
+					if r.Header.Get("Authorization") != "Bearer synthetic" {
+						t.Fatal("missing initial authorization")
+					}
+					res := response(302, "")
+					res.Header.Set("Location", tc.target)
+					return res
+				}
+				if !tc.allowed || calls != 2 || r.URL.String() != tc.target {
+					t.Fatal("unexpected redirect")
+				}
+				for _, key := range []string{"Authorization", "Cookie", "Referer"} {
+					if r.Header.Get(key) != "" {
+						t.Fatalf("forwarded %s", key)
+					}
+				}
+				return response(200, "ok")
+			})}
+			s := session{ctx: t.Context(), Collector: Collector{HTTP: h}}
+			res, err := s.fetch("https://api.github.com/start", "Bearer synthetic", "application/octet-stream")
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if (res.StatusCode == 200) != tc.allowed {
+				t.Fatal("redirect policy mismatch")
+			}
+		})
+	}
+}

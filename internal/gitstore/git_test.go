@@ -16,9 +16,9 @@ import (
 
 func TestCredentialIsolation(t *testing.T) {
 	t.Setenv("UNRELATED_TOKEN", "must-not-pass")
-	r := repository{ctx: t.Context(), dir: t.TempDir(), source: Source{Token: "selected-fixture"}}
+	r := repository{ctx: t.Context(), dir: t.TempDir(), source: Source{URL: "https://github.com/demo/project.git", Token: "selected-fixture"}}
 	for _, host := range []string{"github.com", "example.invalid"} {
-		cmd := r.command("credential", "fill")
+		cmd := r.gitCommand(true, "credential", "fill")
 		if strings.Contains(strings.Join(cmd.Args, " "), "selected-fixture") || strings.Contains(strings.Join(cmd.Env, " "), "must-not-pass") {
 			t.Fatal("credential isolation failed")
 		}
@@ -106,5 +106,25 @@ func TestMissingGitLFS(t *testing.T) {
 	t.Setenv("PATH", bin)
 	if err := r.lfs(t.TempDir(), map[string]int64{}); err == nil || err.Error() != "Git LFS required" {
 		t.Fatalf("expected LFS error: %v", err)
+	}
+}
+
+func TestLocalCommandsOmitCredentials(t *testing.T) {
+	r := repository{ctx: t.Context(), dir: t.TempDir(), source: Source{URL: "https://github.com/demo/project.git", Token: "selected-fixture"}}
+	for _, args := range [][]string{{"fsck", "--full"}, {"cat-file", "--batch"}, {"lfs", "version"}, {"bundle", "verify", "archive"}} {
+		cmd := r.command(args...)
+		if strings.Contains(strings.Join(cmd.Env, " "), "selected-fixture") {
+			t.Errorf("%s inherited the selected credential", args[0])
+		}
+	}
+}
+
+func TestTransferCredentialScope(t *testing.T) {
+	for _, source := range []string{"file:///fixture.git", "https://example.invalid/fixture.git", ""} {
+		r := repository{ctx: t.Context(), dir: t.TempDir(), source: Source{URL: source, Token: "selected-fixture"}}
+		cmd := r.gitCommand(true, "fetch", "origin")
+		if strings.Contains(strings.Join(cmd.Env, " "), "selected-fixture") {
+			t.Fatal("unexpected transfer credential")
+		}
 	}
 }

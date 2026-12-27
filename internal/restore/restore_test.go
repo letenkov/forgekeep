@@ -286,3 +286,17 @@ func TestCompareCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectLinkedSnapshotFile(t *testing.T) {
+	opt, _ := setup(t)
+	run := backup(t, opt)
+	path := filepath.Join(run, "repos", "42", "refs.json")
+	original := filepath.Join(filepath.Dir(opt.Vault), "original.json")
+	if err := os.Rename(path, original); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(original, path); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	assertRejectedBeforeWrite(t, run)
+}

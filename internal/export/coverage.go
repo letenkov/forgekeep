@@ -184,7 +184,7 @@ func (s *session) save(kind, parent string, data record) {
 	}
 	row := s.row(kind)
 	changed := false
-	payload := redact(clean(map[string]any(data)), s.client.Token, &changed)
+	payload := redact(clean(map[string]any(data), ""), s.client.Token, &changed)
 	if changed {
 		s.gap(kind, "redacted")
 	}

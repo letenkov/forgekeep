@@ -53,6 +53,7 @@ func (c Client) GraphQL(ctx context.Context, query string, vars map[string]any, 
 
 func (c Client) request(ctx context.Context, path string, body []byte, out any) (string, error) {
 	client := *c.HTTP
+	client.Jar = nil
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for attempt := 0; ; attempt++ {
 		if ctx.Err() != nil {
