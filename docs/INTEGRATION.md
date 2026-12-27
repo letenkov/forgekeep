@@ -12,7 +12,7 @@
 
 Подготовьте один небольшой приватный репозиторий с синтетическим файлом sample.txt в main и тегом v1. Для первого прогона выберите проект без wiki, LFS, подмодулей и дополнительных веток. Заранее запишите его числовой ID, SHA коммита main и SHA объекта тега из доверенного источника. Сохраните исходный sample.txt отдельно. Во время проверки не меняйте проект.
 
-Потребуются Git, Go, POSIX-оболочка и jq для проверки JSON. Ограничьте доступ чтением Metadata и Contents выбранного проекта по [матрице прав](PERMISSIONS.md). Передайте токен через переменную окружения FORGEKEEP_M6_TEST из менеджера секретов. Не отправляйте его в чат и не включайте трассировку команд.
+Потребуются Git, Go, POSIX-оболочка и jq для проверки JSON. Ограничьте доступ чтением Metadata и Contents выбранного проекта по [матрице прав](PERMISSIONS.md). Передайте токен через переменную окружения FORGEKEEP_INTEGRATION_TOKEN из менеджера секретов. Не отправляйте его в чат и не включайте трассировку команд.
 
 ## Порядок проверки после согласования
 
@@ -22,12 +22,12 @@
 set -eu
 umask 077
 : "${WORK:?}" "${LOGIN:?}" "${REPO:?}" "${REPO_ID:?}" "${MAIN_SHA:?}" "${TAG_SHA:?}" "${SAMPLE:?}"
-: "${FORGEKEEP_M6_TEST:?}"
+: "${FORGEKEEP_INTEGRATION_TOKEN:?}"
 mkdir "$WORK"
 go build -o "$WORK/forgekeep" ./cmd/forgekeep
 cd "$WORK" || exit 1
 jq -n --arg login "$LOGIN" --arg repo "$REPO" \
-  '{profiles:[{login:$login,mode:"auth",token_env:"FORGEKEEP_M6_TEST",include:[$repo]}]}' > profiles.json
+  '{profiles:[{login:$login,mode:"auth",token_env:"FORGEKEEP_INTEGRATION_TOKEN",include:[$repo]}]}' > profiles.json
 ./forgekeep doctor --config profiles.json > doctor.json
 ./forgekeep plan --config profiles.json --out plan.json > summary.json
 jq -e '.partial == false and .unique == 1 and .private == 1' doctor.json >/dev/null
@@ -43,7 +43,7 @@ jq -e --arg login "$LOGIN" --arg repo "$REPO" --arg id "$REPO_ID" '
 
 ```sh
 run=$(./forgekeep backup --plan plan.json --vault "$WORK/vault" --workers 1)
-unset FORGEKEEP_M6_TEST
+unset FORGEKEEP_INTEGRATION_TOKEN
 test -f "$run/COMPLETE"
 ./forgekeep verify "$run" > verify.log
 ./forgekeep restore "$run" --repo "$REPO" --to "$WORK/restored"

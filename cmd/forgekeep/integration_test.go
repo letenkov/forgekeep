@@ -24,13 +24,13 @@ func TestSelectedRepositoryRecovery(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "profiles.json")
 	file := filepath.Join(dir, "plan.json")
-	const profile = `{"profiles":[{"login":"sample-alfa","mode":"auth","token_env":"FORGEKEEP_M6_TEST","include":["sample-alfa/selected"]}]}`
+	const profile = `{"profiles":[{"login":"sample-alfa","mode":"auth","token_env":"FORGEKEEP_INTEGRATION_TOKEN","include":["sample-alfa/selected"]}]}`
 	if err := os.WriteFile(config, []byte(profile), 0600); err != nil {
 		t.Fatal(err)
 	}
 	const selected = `{"id":42,"full_name":"sample-alfa/selected","private":true,"has_wiki":false}`
-	const secret = "synthetic-m6-credential"
-	t.Setenv("FORGEKEEP_M6_TEST", secret)
+	const secret = "synthetic-integration-credential"
+	t.Setenv("FORGEKEEP_INTEGRATION_TOKEN", secret)
 	client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 		if r.Method != "GET" || r.URL.Host != "api.github.com" || r.Header.Get("Authorization") != "Bearer "+secret {
 			return nil, fmt.Errorf("unexpected request or credential")
@@ -113,7 +113,7 @@ func TestSelectedRepositoryRecovery(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "42" {
 		t.Fatal("unexpected repository set in snapshot")
 	}
-	t.Setenv("FORGEKEEP_M6_TEST", "")
+	t.Setenv("FORGEKEEP_INTEGRATION_TOKEN", "")
 	dest := filepath.Join(dir, "restored")
 	for _, args := range [][]string{{"verify", runDir}, {"restore", runDir, "--repo", "sample-alfa/selected", "--to", dest}} {
 		if run(args, nil, &output) != 0 {
