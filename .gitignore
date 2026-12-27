@@ -1,0 +1,10 @@
+/forgekeep
+/forgekeep.exe
+.env*
+*.local.*
+*.json
+*.jsonl
+*.log
+/vault/
+/backups/
+.DS_Store

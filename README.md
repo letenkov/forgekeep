@@ -1,0 +1,39 @@
+# Forgekeep
+
+Inventory multiple GitHub accounts and save verified, local Git mirrors. Written in Go with the standard library. MIT licensed. Early preview.
+
+## Quick start
+
+Requires Go 1.24+ and Git. Run in a trusted environment. Keep all inventories and snapshots outside the source tree on a private, encrypted disk.
+
+```sh
+go build -o forgekeep ./cmd/forgekeep
+umask 077
+./forgekeep inventory public octocat > ../public.json
+./forgekeep snapshot ../public.json ../first-snapshot octocat/Hello-World
+# Read the actual path from the journal, then replace REPLACE_ID.
+cat ../first-snapshot/git.jsonl
+git clone --no-local ../first-snapshot/REPLACE_ID.git ../restored
+```
+
+Look up the numeric directory name in `git.jsonl` before restoring. Use an empty target. Restore only trusted repositories into a working tree. For a bare copy use `git clone --mirror --no-local`.
+
+## Account access
+
+`forgekeep inventory auth alice bob` reads FORGEKEEP_TOKEN_ALICE and FORGEKEEP_TOKEN_BOB from the environment. Uppercase the login and replace hyphens with underscores. Supply credentials from a secret manager in the inventory process only. The tool checks each identity with GET /user. Request only read access to selected repositories and organization memberships. Organization approval, SSO and token scope may limit visibility. Public mode discovers only public memberships. Outside collaborations are excluded from the personal query.
+
+Inventory writes schema 1 JSON to stdout. Exit 0 means the requests succeeded within the visible scope. Exit 2 indicates partial results. Exit 1 indicates usage or output failure. Review the account errors, organizations and repository list before proceeding. Inventories contain sensitive names. A successful response may omit resources.
+
+## Git snapshots
+
+`forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
+
+Git uses its own HTTPS credential helper. API tokens are not mapped to Git identities. Use a helper authorized for the chosen repository. No push is required. Git may record the source URL in the bare clone. Source names can change after inventory. Refresh before copying. The preview does not recheck repository IDs or detect existing credential limitations.
+
+Each successful mirror passes `git fsck --full`. The output contains `<id>.git/`, a per-repository `git.jsonl` journal and a final `GIT_COMPLETE` count only after all selected mirrors pass. A failed batch returns 2. Keep any successful mirrors. Inspect the journal and retry failed repositories into fresh directories.
+
+**Scope** — Git objects and advertised refs only. LFS pointers are copied, LFS payloads are not. No wiki, submodule recursion, issues, releases, organization settings, incremental storage or automatic retries yet. A clean fsck cannot prove all remote data was visible. See [the implementation brief](CODEX_TASK.md) and [design](docs/ARCHITECTURE.md).
+
+## Development
+
+Run `gofmt -w cmd`, `go vet ./...`, `go test -count=1 ./...` and `go test -race ./...`. Tests use synthetic responses and local repositories. Never include a real inventory in a contribution. The [MIT license](LICENSE) covers Forgekeep. Rights to archived material remain with its owners.

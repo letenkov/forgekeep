@@ -1,0 +1,66 @@
+# Архитектура Forgekeep
+
+## Текущее состояние
+
+В cmd/forgekeep находятся CLI, клиент GitHub REST, инвентаризация и создание независимых зеркал. Код запускает системный Git. Список хранит ID, full_name, флаги private, fork, archived и источники seen_by. У организаций без видимых репозиториев остаётся запись в accounts[].organizations. Один ID занимает одно место в списке. Данные разных пользователей могут иметь разную полноту.
+
+## Целевая структура исходного кода
+
+| Каталог | Обязанности |
+|---|---|
+| cmd/forgekeep | Аргументы, сигналы, коды завершения |
+| internal/github | REST, GraphQL, страницы, лимиты, проверка личности |
+| internal/discovery | Профили, организации, фильтры, объединение по ID |
+| internal/plan | Оценка, выбор источников, объём и политика доступа |
+| internal/gitstore | Зеркала, наборы Git bundle, LFS, wiki |
+| internal/export | Экспорт ресурсов GitHub по типам |
+| internal/vault | Манифесты, блокировки, контрольные суммы, журнал |
+| internal/restore | Проверки и локальное восстановление |
+| testdata | Синтетические ответы API и схемы |
+
+## Целевое хранилище вне репозитория
+
+```text
+vault/
+  format.json
+  cache/github.com/<repo-id>/mirror.git/
+  objects/sha256/<prefix>/<digest>
+  runs/<utc>-<uuid>/
+    inventory.json
+    plan.json
+    journal.jsonl
+    accounts/<user-id>/profile.json
+    orgs/<org-id>/{profile,teams,members,projects}.jsonl
+    repos/<repo-id>/
+      repo.json
+      refs.json
+      git.bundle
+      lfs-index.json
+      wiki.bundle
+      metadata/<kind>.jsonl
+      assets.jsonl
+    manifest.json
+    checksums.sha256
+    COMPLETE
+```
+
+Кэш можно пересоздать. Для каждого непустого репозитория хранить автономный полный bundle либо ссылку на его идентичную копию в objects. Сохранять символическую HEAD отдельно. Пустой репозиторий описывать явной записью. LFS и бинарные вложения размещать по SHA-256. Удаление ветки на GitHub меняет следующий снимок, предыдущий остаётся восстанавливаемым. Читатель не доверяет путям из манифеста. Запретить выход за корень, симлинки и перезапись существующих целей.
+
+Состояния ресурса — saved, empty, unavailable, failed, excluded, unsupported. Обязательные ресурсы со статусами unavailable, failed или unsupported исключают COMPLETE. Для необязательных потерь выводить предупреждение и счётчики. 404 может означать отсутствие прав. Записывать время начала и конца каждого экспорта. Git и API читаются в разные моменты. Глобальная транзакционная согласованность не гарантируется.
+
+## Границы восстановления
+
+| Данные | Цель |
+|---|---|
+| Git, wiki, LFS | Проверяемое локальное восстановление истории и файлов |
+| Issues, PR, обсуждения, доски, команды, правила | Читаемый архив со связями, без гарантии повторного создания исходных ID, авторства и дат |
+| Релизы, файлы, доступные артефакты | Выгрузка с размером и хешем, явные пропуски для недоступных файлов |
+| Секреты, закрытые ключи, истёкшие артефакты, удалённые до первого запуска данные | Значения не обещать и не пытаться обходить ограничения доступа |
+
+## Документация GitHub
+
+- [Git, Git LFS, wiki и ограничения архивов](https://docs.github.com/en/repositories/archiving-a-github-repository/backing-up-a-repository)
+- [Репозитории пользователя](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)
+- [Организации](https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-the-authenticated-user)
+- [Projects API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)
+- [Actions secrets](https://docs.github.com/en/rest/actions/secrets#get-a-repository-secret)
