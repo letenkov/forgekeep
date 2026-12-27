@@ -35,6 +35,6 @@ git -C "$HOME/Recovered project/repository" show-ref
 forgekeep compare /archive/vault/runs/OLDER /archive/vault/runs/NEWER
 ```
 
-Оба запуска проверяются. Отчёт JSON сопоставляет репозитории по числовому ID. В changes выводятся added, removed, renamed и changed, имена before и after и различающиеся файлы для общих ID. Поле unchanged содержит число совпадений, extra_records_changed показывает изменение records.jsonl. Учитываются байтовые хеши, поэтому перепаковка bundle может дать отличие даже при тех же refs. Время экспорта в metadata/summary.json исключено из сравнения.
+Оба запуска проверяются. Отчёт JSON сопоставляет репозитории по числовому ID. В changes выводятся added, removed, renamed и changed, имена before и after и различающиеся файлы для общих ID. Поле unchanged содержит число совпадений, extra_records_changed показывает изменение records.jsonl. Поле coverage_changed показывает изменения coverage.json без учёта времени начала и окончания сбора. Например, отказ в доступе после пустой выборки меняет покрытие даже при одинаковом records.jsonl. Учитываются байтовые хеши, поэтому перепаковка bundle может дать отличие даже при тех же refs. Время экспорта в metadata/summary.json исключено из сравнения.
 
 Автоматической очистки и команды удаления нет. Объекты общие для нескольких запусков. Не удаляйте их по возрасту файла.

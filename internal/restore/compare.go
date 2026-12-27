@@ -7,7 +7,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"time"
+
+	"github.com/letenkov/forgekeep/internal/export"
 
 	"github.com/letenkov/forgekeep/internal/gitstore"
 )
@@ -43,6 +47,17 @@ func (a archive) items() (map[int64]item, error) {
 	return items, nil
 }
 
+func (a archive) coverage() (export.Report, error) {
+	var report export.Report
+	data, err := os.ReadFile(filepath.Join(a.path, "coverage.json"))
+	if err != nil {
+		return report, err
+	}
+	err = json.Unmarshal(data, &report)
+	report.Started, report.Finished = time.Time{}, time.Time{}
+	return report, err
+}
+
 func Compare(ctx context.Context, left, right string, out io.Writer) error {
 	a, err := open(ctx, left)
 	if err != nil {
@@ -65,6 +80,7 @@ func Compare(ctx context.Context, left, right string, out io.Writer) error {
 	result := struct {
 		Changes   []change `json:"changes"`
 		Unchanged int      `json:"unchanged"`
+		Coverage  bool     `json:"coverage_changed"`
 		Extras    bool     `json:"extra_records_changed"`
 	}{Changes: []change{}}
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
@@ -100,7 +116,17 @@ func Compare(ctx context.Context, left, right string, out io.Writer) error {
 		result.Changes = append(result.Changes, c)
 	}
 	result.Extras = (a.plan.Extras == nil) != (b.plan.Extras == nil)
+	result.Coverage = result.Extras
 	if a.plan.Extras != nil && b.plan.Extras != nil {
+		leftReport, err := a.coverage()
+		if err != nil {
+			return err
+		}
+		rightReport, err := b.coverage()
+		if err != nil {
+			return err
+		}
+		result.Coverage = !reflect.DeepEqual(leftReport, rightReport)
 		x, _, err := gitstore.Digest(filepath.Join(a.path, "records.jsonl"))
 		if err != nil {
 			return err

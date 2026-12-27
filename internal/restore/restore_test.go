@@ -41,17 +41,21 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
-type transport struct{}
+type transport struct{ runsStatus int }
 
-func (transport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (tr transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	data := "[]"
+	status := 200
 	switch req.URL.Path {
+	case "/repos/demo/project/actions/runs":
+		status = tr.runsStatus
+		data = `{"total_count":0,"workflow_runs":[]}`
 	case "/repos/demo/project":
 		data = `{"id":42,"full_name":"demo/project"}`
 	case "/repos/demo/project/issues":
 		data = `[{"id":11,"title":"<script>alert(1)</script>","body":"hello"}]`
 	}
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(data))}, nil
 }
 
 func setup(t *testing.T) (vault.Options, string) {
@@ -235,5 +239,28 @@ func TestRejectGitSymlink(t *testing.T) {
 	}
 	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
 		t.Fatal("partial output")
+	}
+}
+
+func TestCompareCoverage(t *testing.T) {
+	opt, _ := setup(t)
+	opt.Metadata = false
+	opt.Extras = plan.Extras{Runs: 1, Bytes: 4096}
+	opt.HTTP.Transport = transport{runsStatus: 200}
+	a := backup(t, opt)
+	for _, status := range []int{200, 403} {
+		opt.HTTP.Transport = transport{runsStatus: status}
+		b := backup(t, opt)
+		var out bytes.Buffer
+		if err := Compare(t.Context(), a, b, &out); err != nil {
+			t.Fatal(err)
+		}
+		var result map[string]any
+		if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result["extra_records_changed"] != false || result["coverage_changed"] != (status == 403) {
+			t.Errorf("status %d: %s", status, out.String())
+		}
 	}
 }
