@@ -6,9 +6,15 @@
 
 Forgekeep is a command-line tool for backing up GitHub.com repositories from multiple accounts to a local disk. Review the selection before downloading, keep independent snapshots and restore a working copy without GitHub access.
 
-**Early preview.** Build from source and test a restore before relying on a backup. The first release is in preparation. See the [changelog](CHANGELOG.md), [roadmap](ROADMAP.md) and [verification history](docs/STATUS.md).
+**First release · [v0.1.0](https://github.com/letenkov/forgekeep/releases/tag/v0.1.0)**. Test a restore before relying on a backup. See the [changelog](CHANGELOG.md), [roadmap](ROADMAP.md) and [verification history](docs/STATUS.md).
 
-For stable version tags such as `v0.1.0`, CI prepares a candidate archive with six unsigned binaries and `SHA256SUMS`. Extract it into an empty directory and run `sh scripts/verify-dist.sh /path/to/extracted` from the matching checkout. Publication requires manual approval.
+## Install a release
+
+Download the binary for your OS and CPU and `SHA256SUMS` from the same release. Use `darwin` for macOS, `arm64` for Apple silicon and `amd64` for Intel or AMD x86-64. Install system Git and, for backups with LFS pointers, Git LFS.
+
+Compare the SHA-256 hash with the entry for that filename before running it. For example, on Apple silicon run `shasum -a 256 forgekeep-darwin-arm64`. On Linux use `sha256sum` and on Windows use `Get-FileHash -Algorithm SHA256`. The binaries are unsigned. Checksums detect corruption but do not authenticate the publisher.
+
+Rename the verified file to `forgekeep` or `forgekeep.exe` on Windows. On macOS and Linux run `chmod +x forgekeep`.
 
 ## What you can recover
 

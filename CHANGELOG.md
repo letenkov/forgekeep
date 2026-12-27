@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-The first release is planned as `v0.1.0`. No release date has been set.
+## [v0.1.0](https://github.com/letenkov/forgekeep/releases/tag/v0.1.0) — 2026-12-27
 
 ### Added
 
