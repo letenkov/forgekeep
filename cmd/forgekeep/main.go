@@ -8,11 +8,13 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
+	"os/signal"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/letenkov/forgekeep/internal/discovery"
 )
 
 type repository struct {
@@ -34,123 +36,13 @@ type report struct {
 	Accounts []account     `json:"accounts"`
 	Repos    []*repository `json:"repositories"`
 }
-type client struct {
-	http  *http.Client
-	token string
-}
-
-var loginPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
-
-func (c client) get(path string, out any) error {
-	req, err := http.NewRequestWithContext(context.Background(), "GET", "https://api.github.com"+path, nil)
-	if err != nil {
-		return fmt.Errorf("invalid request")
-	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("network error")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return fmt.Errorf("HTTP %d", res.StatusCode)
-	}
-	if json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(out) != nil {
-		return fmt.Errorf("invalid JSON")
-	}
-	return nil
-}
-
-func pages[T any](c client, path string, visit func(T) error) error {
-	sep := "?"
-	if strings.Contains(path, "?") {
-		sep = "&"
-	}
-	for page := 1; page <= 10000; page++ {
-		batch := []T{}
-		url := fmt.Sprintf("%s%sper_page=100&page=%d", path, sep, page)
-		if err := c.get(url, &batch); err != nil {
-			return fmt.Errorf("%s page %d: %w", path, page, err)
-		}
-		if batch == nil {
-			return fmt.Errorf("%s returned null", path)
-		}
-		for _, item := range batch {
-			if err := visit(item); err != nil {
-				return err
-			}
-		}
-		if len(batch) < 100 {
-			return nil
-		}
-	}
-	return fmt.Errorf("pagination limit")
-}
-
-type identity struct{ Login string }
-
-func (a *account) record(err error) {
-	if err != nil {
-		a.Errors = append(a.Errors, err.Error())
-	}
-}
-func (a *account) scan(c client, auth bool, index map[int64]*repository) {
-	base := "/users/" + a.Login
-	repos := base + "/repos?type=owner&sort=full_name"
-	if auth {
-		if c.token == "" {
-			a.record(fmt.Errorf("missing token"))
-			return
-		}
-		var me identity
-		if err := c.get("/user", &me); err != nil {
-			a.record(err)
-			return
-		}
-		if !strings.EqualFold(me.Login, a.Login) {
-			a.record(fmt.Errorf("token identity mismatch"))
-			return
-		}
-		base = "/user"
-		repos = "/user/repos?affiliation=owner,organization_member&sort=full_name"
-	}
-	add := func(r repository) error {
-		parts := strings.Split(r.Name, "/")
-		if r.ID <= 0 || len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return fmt.Errorf("invalid repository")
-		}
-		old := index[r.ID]
-		if old == nil {
-			r.Seen = []string{a.Login}
-			index[r.ID] = &r
-			return nil
-		}
-		if old.Name != r.Name {
-			return fmt.Errorf("repository renamed during scan")
-		}
-		if !slices.Contains(old.Seen, a.Login) {
-			old.Seen = append(old.Seen, a.Login)
-		}
-		return nil
-	}
-	a.record(pages(c, repos, add))
-	a.record(pages(c, base+"/orgs", func(org identity) error {
-		if !loginPattern.MatchString(org.Login) {
-			return fmt.Errorf("invalid organization")
-		}
-		if !slices.Contains(a.Organizations, org.Login) {
-			a.Organizations = append(a.Organizations, org.Login)
-		}
-		return nil
-	}))
-	for _, org := range a.Organizations {
-		a.record(pages(c, "/orgs/"+org+"/repos?type=all&sort=full_name", add))
-	}
-}
 
 func run(args []string, h *http.Client, w io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if len(args) > 0 && (args[0] == "doctor" || args[0] == "plan") {
+		return planning(ctx, args, h, w)
+	}
 	if len(args) < 3 || args[0] != "inventory" || (args[1] != "public" && args[1] != "auth") {
 		return 1
 	}
@@ -158,15 +50,24 @@ func run(args []string, h *http.Client, w io.Writer) int {
 	index := map[int64]*repository{}
 	status := 0
 	for _, login := range args[2:] {
-		if !loginPattern.MatchString(login) {
+		if !discovery.LoginPattern.MatchString(login) {
 			return 1
 		}
 		a := account{Login: login, Organizations: []string{}, Errors: []string{}}
-		c := client{http: h}
-		if r.Mode == "auth" {
-			c.token = os.Getenv("FORGEKEEP_TOKEN_" + strings.ToUpper(strings.ReplaceAll(login, "-", "_")))
+		p := discovery.Profile{Login: login, Mode: r.Mode, Env: "FORGEKEEP_TOKEN_" + strings.ToUpper(strings.ReplaceAll(login, "-", "_"))}
+		result := discovery.Scan(ctx, h, p)
+		a.Organizations = result.Memberships
+		a.Errors = result.Errors
+		for _, repo := range result.Repos {
+			old := index[repo.ID]
+			if old == nil {
+				index[repo.ID] = &repository{ID: repo.ID, Name: repo.Name, Private: repo.Private, Fork: repo.Fork, Archived: repo.Archived, Seen: []string{login}}
+			} else if old.Name != repo.Name {
+				a.Errors = append(a.Errors, "repository renamed during scan")
+			} else if !slices.Contains(old.Seen, login) {
+				old.Seen = append(old.Seen, login)
+			}
 		}
-		a.scan(c, r.Mode == "auth", index)
 		if len(a.Errors) > 0 {
 			status = 2
 		}
@@ -193,6 +94,12 @@ func main() {
 	}
 	h := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	status := run(os.Args[1:], h, os.Stdout)
+	if len(os.Args) > 1 && (os.Args[1] == "doctor" || os.Args[1] == "plan") {
+		if status == 1 {
+			fmt.Fprintln(os.Stderr, "Usage: forgekeep doctor --config FILE | plan --config FILE --out NEW_FILE (check configuration and permissions)")
+		}
+		os.Exit(status)
+	}
 	if status == 1 {
 		fmt.Fprintln(os.Stderr, "Usage: forgekeep inventory public|auth LOGIN [LOGIN ...] (check output permissions)")
 	}

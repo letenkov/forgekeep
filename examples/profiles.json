@@ -1,0 +1,18 @@
+{
+  "profiles": [
+    {
+      "login": "sample-alfa",
+      "mode": "auth",
+      "token_env": "FORGEKEEP_TOKEN_SAMPLE_ALFA",
+      "organizations": ["sample-team"],
+      "include": ["sample-alfa/*", "sample-team/*"],
+      "exclude": ["sample-team/scratch"],
+      "outside_collaborators": false
+    },
+    {
+      "login": "sample-bravo",
+      "mode": "public",
+      "organizations": ["sample-team"]
+    }
+  ]
+}

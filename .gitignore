@@ -8,3 +8,5 @@
 /vault/
 /backups/
 .DS_Store
+
+!examples/profiles.json

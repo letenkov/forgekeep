@@ -24,6 +24,21 @@ Look up the numeric directory name in `git.jsonl` before restoring. Use an empty
 
 Inventory writes schema 1 JSON to stdout. Exit 0 means the requests succeeded within the visible scope. Exit 2 indicates partial results. Exit 1 indicates usage or output failure. Review the account errors, organizations and repository list before proceeding. Inventories contain sensitive names. A successful response may omit resources.
 
+## Coverage and planning
+
+Copy [examples/profiles.json](examples/profiles.json) outside the checkout and replace the fictional profiles before use. Protect reports and configuration like inventories. Both commands query GitHub metadata without cloning repositories or fetching attachments.
+
+```sh
+./forgekeep doctor --config ../profiles.json
+./forgekeep plan --config ../profiles.json --out ../plan.json
+```
+
+Both print a JSON summary. Only `plan` writes the full repository list, to a new file. Exit 2 means partial results, including unmatched includes or conflicting names for one ID. Review errors and refresh before relying on coverage. Exit 1 indicates configuration, usage or output failure. A plan is separate from the schema 1 inventory required by `snapshot`.
+
+Each auth profile selects exactly one credential source, either `token_env` or `"gh": true` for the named GitHub CLI user. Never put tokens in JSON. Set `outside_collaborators` to true only to include outside collaborations in the authenticated user query. The `organizations` list adds explicit queries even without visible membership. Filters use case-insensitive Go path patterns on owner/name. Empty includes allow all. Exclusions win within each profile. Another profile may still select the same repository.
+
+See [plan fields and limitations](docs/PLAN.md).
+
 ## Git snapshots
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
@@ -36,4 +51,4 @@ Each successful mirror passes `git fsck --full`. The output contains `<id>.git/`
 
 ## Development
 
-Run `gofmt -w cmd`, `go vet ./...`, `go test -count=1 ./...` and `go test -race ./...`. Tests use synthetic responses and local repositories. Never include a real inventory in a contribution. The [MIT license](LICENSE) covers Forgekeep. Rights to archived material remain with its owners.
+Run `gofmt -w cmd internal`, `go vet ./...`, `go test -count=1 ./...` and `go test -race -count=1 ./...`. Tests use synthetic responses and local repositories. Never include a real inventory in a contribution. The [MIT license](LICENSE) covers Forgekeep. Rights to archived material remain with its owners.
