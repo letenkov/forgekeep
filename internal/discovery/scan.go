@@ -62,7 +62,7 @@ func Scan(ctx context.Context, h *http.Client, p Profile) Result {
 		o.Explicit = true
 		o.Error = "not queried"
 	}
-	c := github.Client{HTTP: h, Token: p.token(ctx)}
+	c := github.Client{HTTP: h, Token: p.Token(ctx)}
 	base := "/users/" + p.Login
 	repos := base + "/repos?type=owner&sort=full_name"
 	if p.Mode == "auth" {

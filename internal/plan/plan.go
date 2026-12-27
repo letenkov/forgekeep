@@ -50,6 +50,8 @@ type Organization struct {
 	Summary
 }
 type Account struct {
+	Env   string `json:"token_env,omitempty"`
+	GH    bool   `json:"gh,omitempty"`
 	Login string `json:"login"`
 	Mode  string `json:"mode"`
 	Summary
@@ -104,7 +106,7 @@ func Build(ctx context.Context, h *http.Client, cfg discovery.Config) Plan {
 	conflicts := map[int64]bool{}
 	for _, p := range cfg.Profiles {
 		result := discovery.Scan(ctx, h, p)
-		a := Account{Login: p.Login, Mode: p.Mode, Errors: result.Errors, Organizations: map[string]*Organization{}}
+		a := Account{Login: p.Login, Mode: p.Mode, Env: p.Env, GH: p.GH, Errors: result.Errors, Organizations: map[string]*Organization{}}
 		a.Skips = map[string]string{}
 		for key, o := range result.Orgs {
 			org := &Organization{Org: *o}

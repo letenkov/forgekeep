@@ -72,7 +72,7 @@ func Read(r io.Reader) (Config, error) {
 	return cfg, nil
 }
 
-func (p Profile) token(ctx context.Context) string {
+func (p Profile) Token(ctx context.Context) string {
 	if p.Mode != "auth" {
 		return ""
 	}

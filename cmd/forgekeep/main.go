@@ -40,6 +40,9 @@ type report struct {
 func run(args []string, h *http.Client, w io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if len(args) > 0 && archiveCommand(args[0]) {
+		return archive(ctx, args, h, w)
+	}
 	if len(args) > 0 && (args[0] == "doctor" || args[0] == "plan") {
 		return planning(ctx, args, h, w)
 	}
@@ -84,6 +87,10 @@ func run(args []string, h *http.Client, w io.Writer) int {
 	}
 	return status
 }
+func archiveCommand(name string) bool {
+	return name == "backup" || name == "resume" || name == "verify"
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "snapshot" {
 		if err := snapshot(os.Args[2:], os.Stderr); err != nil {
@@ -94,6 +101,12 @@ func main() {
 	}
 	h := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	status := run(os.Args[1:], h, os.Stdout)
+	if len(os.Args) > 1 && archiveCommand(os.Args[1]) {
+		if status == 1 {
+			fmt.Fprintln(os.Stderr, "Usage: forgekeep backup --plan FILE --vault DIR [--workers N] | resume RUN | verify RUN")
+		}
+		os.Exit(status)
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "doctor" || os.Args[1] == "plan") {
 		if status == 1 {
 			fmt.Fprintln(os.Stderr, "Usage: forgekeep doctor --config FILE | plan --config FILE --out NEW_FILE (check configuration and permissions)")

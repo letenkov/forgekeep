@@ -47,7 +47,7 @@ echo fixture
 	t.Setenv("PATH", dir)
 	t.Setenv("GH_TOKEN", "unrelated")
 	p := Profile{Mode: "auth", Login: "sample", GH: true}
-	if p.token(t.Context()) != "fixture" {
+	if p.Token(t.Context()) != "fixture" {
 		t.Fatal("profile selection failed")
 	}
 }

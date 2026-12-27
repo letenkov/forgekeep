@@ -39,7 +39,22 @@ Each auth profile selects exactly one credential source, either `token_env` or `
 
 See [plan fields and limitations](docs/PLAN.md).
 
-## Git snapshots
+## Versioned backup (M2)
+
+Use a trusted, complete version 1 plan. Review the selected repositories first. Each run processes the entire plan. Keep the vault private, on a local disk outside this checkout. Install Git LFS when archiving repositories with LFS pointers.
+
+```sh
+./forgekeep backup --plan ../plan.json --vault ../vault
+# Substitute the printed run directory for RUN.
+./forgekeep resume RUN
+./forgekeep verify RUN
+```
+
+Backup uses two workers by default (`--workers 1` through `16`). The first Git source in the plan supplies the profile. Authenticated requests recheck the account and repository ID. Git receives the selected credential through an isolated helper. Supply the same environment variable or named gh login as for planning. No account switch is required.
+
+Only runs with `COMPLETE` that pass offline verification should be used for recovery. A failed operation exits 2. Read `journal.jsonl` and resume after addressing the cause. An enabled but inaccessible or uninitialized wiki can block completion. Gitlinks are recorded at HEAD. Include authorized submodule repositories in the plan separately. No URLs from .gitmodules are followed. See [vault layout and limitations](docs/VAULT.md).
+
+## Git snapshots (legacy inventory workflow)
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
 
@@ -47,7 +62,7 @@ Git uses its own HTTPS credential helper. API tokens are not mapped to Git ident
 
 Each successful mirror passes `git fsck --full`. The output contains `<id>.git/`, a per-repository `git.jsonl` journal and a final `GIT_COMPLETE` count only after all selected mirrors pass. A failed batch returns 2. Keep any successful mirrors. Inspect the journal and retry failed repositories into fresh directories.
 
-**Scope** — Git objects and advertised refs only. LFS pointers are copied, LFS payloads are not. No wiki, submodule recursion, issues, releases, organization settings, incremental storage or automatic retries yet. A clean fsck cannot prove all remote data was visible. See [the implementation brief](CODEX_TASK.md) and [design](docs/ARCHITECTURE.md).
+**Scope of snapshot** — Git objects and advertised refs only. LFS pointers are copied, LFS payloads are not. No wiki, submodule recursion, issues, releases, organization settings, incremental storage or automatic retries yet. A clean fsck cannot prove all remote data was visible. See [the implementation brief](CODEX_TASK.md) and [design](docs/ARCHITECTURE.md).
 
 ## Development
 
