@@ -12,13 +12,30 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/letenkov/forgekeep/internal/gitstore"
 )
 
 var fullName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]+$`)
 
+func snapshotEnv(env []string) []string {
+	result := []string{"GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1"}
+	for _, entry := range env {
+		key, _, _ := strings.Cut(strings.ToUpper(entry), "=")
+		switch key {
+		case "GH_TOKEN", "GITHUB_TOKEN", "GIT_TERMINAL_PROMPT", "GIT_LFS_SKIP_SMUDGE", "FORGEKEEP_SELECTED":
+			continue
+		}
+		if !strings.HasPrefix(key, "FORGEKEEP_TOKEN_") {
+			result = append(result, entry)
+		}
+	}
+	return result
+}
+
 func git(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1")
+	cmd.Env = snapshotEnv(os.Environ())
 	cmd.Stdin = nil
 	return cmd.Run()
 }
@@ -62,10 +79,17 @@ func snapshot(args []string, w io.Writer) error {
 		}
 	}
 	selected := []*repository{}
+	ids := map[int64]bool{}
+	names := map[string]bool{}
 	for _, repo := range r.Repos {
 		if repo == nil || repo.ID <= 0 || !fullName.MatchString(repo.Name) || strings.HasSuffix(repo.Name, "/.") || strings.HasSuffix(repo.Name, "/..") {
 			return fmt.Errorf("invalid repository")
 		}
+		key := strings.ToLower(repo.Name)
+		if ids[repo.ID] || names[key] {
+			return fmt.Errorf("ambiguous inventory")
+		}
+		ids[repo.ID], names[key] = true, true
 		if len(args) == 2 || args[2] == repo.Name {
 			selected = append(selected, repo)
 		}
@@ -103,5 +127,8 @@ func snapshot(args []string, w io.Writer) error {
 	if failed > 0 {
 		return fmt.Errorf("%d of %d Git mirrors failed", failed, len(selected))
 	}
-	return os.WriteFile(filepath.Join(root, "GIT_COMPLETE"), []byte(strconv.Itoa(len(selected))+"\n"), 0600)
+	return gitstore.Atomic(filepath.Join(root, "GIT_COMPLETE"), func(out io.Writer) error {
+		_, err := fmt.Fprintln(out, len(selected))
+		return err
+	})
 }

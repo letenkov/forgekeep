@@ -96,7 +96,7 @@ Open `repository/` for the working copy, `wiki/` for the saved wiki and `index.h
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
 
-Git uses its own HTTPS credential helper. API tokens are not mapped to Git identities. Use a helper authorized for the chosen repository. No push is required. Git may record the source URL in the bare clone. Source names can change after inventory. Refresh before copying. The preview does not recheck repository IDs or detect existing credential limitations.
+Git uses its own HTTPS credential helper. Snapshot removes FORGEKEEP_TOKEN_*, GH_TOKEN and GITHUB_TOKEN from the Git environment. Remove other API credentials before running it. Duplicate IDs or case-insensitive repository names are rejected. Use a helper authorized for the chosen repository. No push is required. Git may record the source URL in the bare clone. Source names can change after inventory. Refresh before copying. The preview does not recheck repository IDs or detect existing credential limitations.
 
 Each successful mirror passes `git fsck --full`. The output contains `<id>.git/`, a per-repository `git.jsonl` journal and a final `GIT_COMPLETE` count only after all selected mirrors pass. A failed batch returns 2. Keep any successful mirrors. Inspect the journal and retry failed repositories into fresh directories.
 
