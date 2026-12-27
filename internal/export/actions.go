@@ -73,12 +73,13 @@ func (s *session) actionPages(path, key string, limit int, visit func(record, in
 			kinds = append(kinds, "logs")
 		}
 	}
-	count := 0
+	seen := make(map[int64]bool)
+	count, total := 0, -1
 	for page := 1; count < limit; page++ {
 		var data struct {
 			Runs      []record `json:"workflow_runs"`
 			Artifacts []record `json:"artifacts"`
-			Total     int      `json:"total_count"`
+			Total     *int     `json:"total_count"`
 		}
 		target := fmt.Sprintf("%s%sper_page=100&page=%d", path, suffix, page)
 		_, err := s.client.Get(s.ctx, target, &data)
@@ -92,7 +93,11 @@ func (s *session) actionPages(path, key string, limit int, visit func(record, in
 		if key == "runs" {
 			rows = data.Runs
 		}
-		if rows == nil || len(rows) == 0 && count < data.Total {
+		if total < 0 && data.Total != nil {
+			total = *data.Total
+		}
+		if data.Total == nil || *data.Total != total || rows == nil ||
+			count+len(rows) > total || len(rows) == 0 && count < total {
 			for _, k := range kinds {
 				s.gap(k, "failed")
 			}
@@ -103,16 +108,17 @@ func (s *session) actionPages(path, key string, limit int, visit func(record, in
 				break
 			}
 			id, err := strconv.ParseInt(r.str("id"), 10, 64)
-			if err != nil || id <= 0 {
+			if err != nil || id <= 0 || seen[id] {
 				for _, k := range kinds {
 					s.gap(k, "failed")
 				}
 				return
 			}
+			seen[id] = true
 			visit(r, count)
 			count++
 		}
-		if count >= data.Total || len(rows) == 0 || count >= limit {
+		if count >= total || count >= limit {
 			for _, k := range kinds {
 				cap := limit
 				if k == "runs" {
@@ -121,7 +127,7 @@ func (s *session) actionPages(path, key string, limit int, visit func(record, in
 				if k == "logs" {
 					cap = s.Plan.Extras.Logs
 				}
-				if data.Total > cap {
+				if total > cap {
 					s.gap(k, "limited")
 				}
 			}

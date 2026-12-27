@@ -71,9 +71,18 @@ func Validate(p plan.Plan) error {
 		}
 	}
 	if e.Accounts || e.Artifacts+e.Runs+e.Pages+e.Logs > 0 {
+		known := make(map[string]bool)
+		for _, a := range p.Profiles {
+			known[a.Login] = true
+		}
 		for _, entry := range p.Repos {
 			if entry == nil || len(entry.Sources["api"]) == 0 {
 				return errors.New("missing API sources for extra export")
+			}
+			for _, login := range entry.Sources["api"] {
+				if !known[login] {
+					return errors.New("unknown API source for extra export")
+				}
 			}
 		}
 	}

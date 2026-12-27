@@ -255,3 +255,29 @@ func TestPackages(t *testing.T) {
 		t.Fatal("accepted invalid package")
 	}
 }
+
+func TestActionsIncompletePages(t *testing.T) {
+	entry := &plan.Entry{Repo: discovery.Repo{ID: 1, Name: "alice/r"}, Sources: map[string][]string{"api": {"alice"}}}
+	p := plan.Plan{Profiles: []plan.Account{{Login: "alice"}}, Extras: &plan.Extras{Runs: 2, Bytes: 4096}, Repos: []*plan.Entry{entry}}
+	for name, body := range map[string]string{
+		"missing total": `{"workflow_runs":[]}`,
+		"repeated page": `{"total_count":2,"workflow_runs":[{"id":5}]}`,
+		"wrong total":   `{"total_count":0,"workflow_runs":[{"id":5}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			report, _ := collectFixture(t, p, func(req *http.Request) *http.Response {
+				if req.URL.Path == "/repos/alice/r" {
+					return response(200, `{"id":1}`)
+				}
+				return response(200, body)
+			})
+			if !report.Failed {
+				t.Error("accepted inconsistent runs")
+			}
+		})
+	}
+	entry.Sources["api"] = []string{"unknown"}
+	if Validate(p) == nil {
+		t.Error("accepted unknown profile")
+	}
+}
