@@ -103,7 +103,7 @@ func main() {
 	status := run(os.Args[1:], h, os.Stdout)
 	if len(os.Args) > 1 && archiveCommand(os.Args[1]) {
 		if status == 1 {
-			fmt.Fprintln(os.Stderr, "Usage: forgekeep backup --plan FILE --vault DIR [--workers N] | resume RUN | verify RUN")
+			fmt.Fprintln(os.Stderr, "Usage: forgekeep backup --plan FILE --vault DIR [--workers N] [--metadata] [--incremental RUN] | resume RUN | verify RUN")
 		}
 		os.Exit(status)
 	}

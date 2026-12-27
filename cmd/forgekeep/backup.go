@@ -11,12 +11,14 @@ import (
 )
 
 func archive(ctx context.Context, args []string, h *http.Client, w io.Writer) int {
-	opt := vault.Options{Output: w, Resolve: vault.GitHub(h)}
+	opt := vault.Options{HTTP: h, Output: w, Resolve: vault.GitHub(h)}
 	if args[0] == "backup" {
 		flags := flag.NewFlagSet("backup", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
 		flags.StringVar(&opt.Plan, "plan", "", "plan file")
 		flags.StringVar(&opt.Vault, "vault", "", "vault directory")
+		flags.BoolVar(&opt.Metadata, "metadata", false, "include repository data and release assets")
+		flags.StringVar(&opt.Previous, "incremental", "", "verified prior metadata run")
 		flags.IntVar(&opt.Workers, "workers", 2, "workers")
 		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || opt.Plan == "" || opt.Vault == "" || opt.Workers < 1 || opt.Workers > 16 {
 			return 1

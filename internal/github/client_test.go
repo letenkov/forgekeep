@@ -103,3 +103,16 @@ func TestRetryAndRedirect(t *testing.T) {
 		t.Fatal("expected blocked redirect")
 	}
 }
+
+func TestRepositoryPageBinding(t *testing.T) {
+	calls := 0
+	c := Client{HTTP: &http.Client{Transport: roundTrip(func(req *http.Request) *http.Response {
+		calls++
+		res := reply(200, "[]")
+		res.Header.Set("Link", `<https://api.github.com/repositories/9/issues?page=2>; rel="next"`)
+		return res
+	})}}
+	if err := RepositoryPages(t.Context(), c, "/repos/demo/project/issues", 42, func(int) error { return nil }); err == nil || calls != 1 {
+		t.Fatal("cross-repository link accepted")
+	}
+}

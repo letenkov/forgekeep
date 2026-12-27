@@ -63,8 +63,10 @@ type Entry struct {
 	Sources map[string][]string `json:"sources"`
 }
 type Plan struct {
-	Version int  `json:"plan_version"`
-	Partial bool `json:"partial"`
+	Metadata bool   `json:"metadata,omitempty"`
+	Previous string `json:"previous_run,omitempty"`
+	Version  int    `json:"plan_version"`
+	Partial  bool   `json:"partial"`
 	Counts
 	Free        *uint64   `json:"free_bytes"`
 	LFS         *uint64   `json:"lfs_bytes"`

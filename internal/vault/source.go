@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/letenkov/forgekeep/internal/discovery"
@@ -32,6 +33,9 @@ func validate(p plan.Plan) error {
 		if e == nil || e.ID <= 0 || ids[e.ID] || !repoName.MatchString(e.Name) ||
 			strings.HasSuffix(e.Name, "/.") || strings.HasSuffix(e.Name, "/..") || len(e.Sources["git"]) == 0 {
 			return invalid
+		}
+		if p.Metadata && !slices.Contains(e.Sources["api"], e.Sources["git"][0]) {
+			return errors.New("Git profile missing from API sources")
 		}
 		ids[e.ID] = true
 		for _, login := range e.Sources["git"] {

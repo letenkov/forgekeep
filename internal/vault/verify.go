@@ -9,9 +9,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/letenkov/forgekeep/internal/export"
 	"github.com/letenkov/forgekeep/internal/gitstore"
 	"github.com/letenkov/forgekeep/internal/plan"
 )
@@ -71,6 +73,16 @@ func (v *run) inspect(dir string, id int64) (receipt, error) {
 	if len(snap.LFS) > 0 && (!dirOK(filepath.Join(v.root, "objects")) || !dirOK(v.objects())) {
 		return result, errors.New("unsafe LFS store")
 	}
+	if v.plan.Metadata {
+		if !dirOK(filepath.Join(v.root, "objects")) || !dirOK(v.objects()) {
+			return result, errors.New("unsafe object store")
+		}
+		extra, err := export.Verify(filepath.Join(dir, "metadata"), v.objects())
+		if err != nil {
+			return result, err
+		}
+		maps.Copy(result.Files, extra)
+	}
 	return result, gitstore.ValidateLFS(v.objects(), snap.LFS)
 }
 
@@ -102,7 +114,13 @@ func (v *run) summary() ([]byte, []byte, error) {
 			return nil, nil, fmt.Errorf("repository %d: %w", e.ID, err)
 		}
 		m.Repos = append(m.Repos, item)
-		for _, file := range []string{"repo.json", "refs.json", "git.bundle", "wiki.bundle"} {
+		files := []string{"repo.json", "refs.json", "git.bundle", "wiki.bundle"}
+		for _, name := range slices.Sorted(maps.Keys(item.Files)) {
+			if strings.HasPrefix(name, "metadata/") {
+				files = append(files, name)
+			}
+		}
+		for _, file := range files {
 			hash, ok := item.Files[file]
 			if file == "repo.json" {
 				hash, _, err = gitstore.Digest(filepath.Join(v.repo(e.ID), file))

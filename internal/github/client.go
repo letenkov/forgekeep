@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,15 +38,35 @@ func retryDelay(h http.Header, attempt int) time.Duration {
 }
 
 func (c Client) Get(ctx context.Context, path string, out any) (string, error) {
+	return c.request(ctx, path, nil, out)
+}
+
+func (c Client) GraphQL(ctx context.Context, query string, vars map[string]any, out any) error {
+	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
+	if err != nil {
+		return err
+	}
+	_, err = c.request(ctx, "/graphql", body, out)
+	return err
+}
+
+func (c Client) request(ctx context.Context, path string, body []byte, out any) (string, error) {
 	client := *c.HTTP
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for attempt := 0; ; attempt++ {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		req, err := http.NewRequestWithContext(ctx, "GET", host+path, nil)
+		method := "GET"
+		if body != nil {
+			method = "POST"
+		}
+		req, err := http.NewRequestWithContext(ctx, method, host+path, bytes.NewReader(body))
 		if err != nil {
 			return "", fmt.Errorf("invalid request")
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
 		}
 		if c.Token != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -100,6 +121,19 @@ func (c Client) Get(ctx context.Context, path string, out any) (string, error) {
 var nextLink = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)
 
 func Pages[T any](ctx context.Context, c Client, path string, visit func(T) error) error {
+	return pages(ctx, c, path, "", visit)
+}
+
+// RepositoryPages accepts the canonical numeric path only for the checked repository.
+func RepositoryPages[T any](ctx context.Context, c Client, path string, id int64, visit func(T) error) error {
+	parts := strings.SplitN(strings.SplitN(path, "?", 2)[0], "/", 5)
+	if len(parts) != 5 || parts[1] != "repos" || id <= 0 {
+		return fmt.Errorf("invalid repository path")
+	}
+	return pages(ctx, c, path, fmt.Sprintf("/repositories/%d/%s", id, parts[4]), visit)
+}
+
+func pages[T any](ctx context.Context, c Client, path, alias string, visit func(T) error) error {
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -138,7 +172,8 @@ func Pages[T any](ctx context.Context, c Client, path string, visit func(T) erro
 		}
 		u, err := url.Parse(next[0][1])
 		if len(next) != 1 || err != nil || u.Scheme != "https" || u.Host != "api.github.com" || u.User != nil ||
-			u.EscapedPath() != strings.SplitN(path, "?", 2)[0] || u.Fragment != "" {
+			u.Fragment != "" || (u.EscapedPath() != strings.SplitN(path, "?", 2)[0] &&
+			(alias == "" || alias != u.EscapedPath())) {
 			return fmt.Errorf("untrusted pagination link")
 		}
 		if values, ok := u.Query()["page"]; ok && (len(values) != 1 || values[0] != strconv.Itoa(page+1)) {

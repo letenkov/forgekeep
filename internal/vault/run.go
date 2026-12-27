@@ -7,17 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/letenkov/forgekeep/internal/export"
+	"github.com/letenkov/forgekeep/internal/github"
 	"github.com/letenkov/forgekeep/internal/gitstore"
 	"github.com/letenkov/forgekeep/internal/plan"
 )
 
 type Options struct {
+	HTTP             *http.Client
+	Metadata         bool
+	Previous         string
 	Plan, Vault, Run string
 	Workers          int
 	Resolve          Resolver
@@ -27,6 +33,7 @@ type Options struct {
 type run struct {
 	root, path, hash string
 	plan             plan.Plan
+	previous         map[int64]plan.Account
 	Options
 }
 
@@ -60,6 +67,15 @@ func Execute(ctx context.Context, opt Options) error {
 		}
 		if err = read(opt.Plan, &v.plan); err != nil {
 			return errors.New("cannot read plan")
+		}
+		v.plan.Metadata = opt.Metadata || opt.Previous != ""
+		v.plan.Previous = ""
+		if opt.Previous != "" {
+			base, err := filepath.Abs(opt.Previous)
+			if err != nil || filepath.Dir(base) != filepath.Join(v.root, "runs") {
+				return errors.New("previous run must be in this vault")
+			}
+			v.plan.Previous = filepath.Base(base)
 		}
 		if err = validate(v.plan); err != nil {
 			return err
@@ -130,6 +146,14 @@ func Execute(ctx context.Context, opt Options) error {
 	}
 	if _, err = os.Lstat(filepath.Join(v.path, "COMPLETE")); opt.Resolve == nil || !os.IsNotExist(err) {
 		return v.finish(true)
+	}
+	if v.plan.Metadata && v.HTTP == nil {
+		return errors.New("missing metadata client")
+	}
+	if v.plan.Previous != "" {
+		if err := v.loadPrevious(ctx); err != nil {
+			return err
+		}
 	}
 	return v.backup(ctx)
 }
@@ -249,6 +273,11 @@ func (v *run) save(ctx context.Context, e *plan.Entry) (string, string) {
 		}
 		return "failed", err.Error()
 	}
+	if v.plan.Metadata {
+		if err := v.metadata(ctx, e, profile, source.Token, tmp); err != "" {
+			return "failed", err
+		}
+	}
 	item, err := v.inspect(tmp, e.ID)
 	if err != nil {
 		return "failed", "verification failed"
@@ -258,4 +287,45 @@ func (v *run) save(ctx context.Context, e *plan.Entry) (string, string) {
 		return "failed", "cannot publish snapshot"
 	}
 	return "saved", ""
+}
+
+func (v *run) metadata(ctx context.Context, e *plan.Entry, profile plan.Account, token, tmp string) string {
+	cfg := export.Options{Client: github.Client{HTTP: v.HTTP, Token: token}, Name: e.Name, ID: e.ID,
+		Dir: filepath.Join(tmp, "metadata"), Objects: v.objects()}
+	if prior, ok := v.previous[e.ID]; ok && prior.Login == profile.Login && prior.Mode == profile.Mode &&
+		prior.Env == profile.Env && prior.GH == profile.GH {
+		cfg.Previous = filepath.Join(v.root, "runs", v.plan.Previous, "repos", strconv.FormatInt(e.ID, 10), "metadata")
+	}
+	if err := export.Capture(ctx, cfg); err != nil {
+		partial, createErr := os.MkdirTemp(v.path, fmt.Sprintf("partial-%d-", e.ID))
+		if createErr != nil || os.Rename(cfg.Dir, filepath.Join(partial, "metadata")) != nil {
+			return "metadata storage failure"
+		}
+		return "metadata incomplete: " + filepath.Base(partial)
+	}
+	return ""
+}
+
+func (v *run) loadPrevious(ctx context.Context) error {
+	name := v.plan.Previous
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return errors.New("invalid previous run")
+	}
+	path := filepath.Join(v.root, "runs", name)
+	if err := Execute(ctx, Options{Run: path}); err != nil {
+		return fmt.Errorf("previous run: %w", err)
+	}
+	var old plan.Plan
+	if read(filepath.Join(path, "plan.json"), &old) != nil || !old.Metadata {
+		return errors.New("previous run has no metadata")
+	}
+	v.previous = map[int64]plan.Account{}
+	profiles := map[string]plan.Account{}
+	for _, a := range old.Profiles {
+		profiles[a.Login] = a
+	}
+	for _, e := range old.Repos {
+		v.previous[e.ID] = profiles[e.Sources["git"][0]]
+	}
+	return nil
 }

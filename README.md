@@ -54,6 +54,19 @@ Backup uses two workers by default (`--workers 1` through `16`). The first Git s
 
 Only runs with `COMPLETE` that pass offline verification should be used for recovery. A failed operation exits 2. Read `journal.jsonl` and resume after addressing the cause. An enabled but inaccessible or uninitialized wiki can block completion. Gitlinks are recorded at HEAD. Include authorized submodule repositories in the plan separately. No URLs from .gitmodules are followed. See [vault layout and limitations](docs/VAULT.md).
 
+## Repository data (M3)
+
+Add `--metadata` to capture GitHub data alongside Git. This is opt-in because it also downloads release assets, including large binaries. Put an authenticated profile first for repositories with pull requests or discussions. The selected Git profile must also appear in the plan's API sources.
+
+```sh
+./forgekeep backup --plan ../plan.json --vault ../vault --metadata
+# Use the absolute run path printed by the previous command.
+./forgekeep verify RUN
+./forgekeep backup --plan ../plan.json --vault ../vault --incremental RUN
+```
+
+The export includes repository details and topics, labels, milestones, issues, pull requests, comments, reviews, review threads, discussions, releases and assets. Check `metadata/summary.json` and `metadata/missing.jsonl` under each repository. Links to uploads in Markdown are reported separately. A failed asset or partial API response prevents completion. See [export format and retry behavior](docs/METADATA.md).
+
 ## Git snapshots (legacy inventory workflow)
 
 `forgekeep snapshot INVENTORY NEW_DIR [OWNER/REPO]` operates on a trusted inventory. **Omitting OWNER/REPO selects the entire file**, including forks, archived and private repositories. Start small. Check free disk space. Each run downloads a fresh copy. The parent directory must exist. The target must be new.
