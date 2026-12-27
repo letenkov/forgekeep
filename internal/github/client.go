@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,7 +119,8 @@ func (c Client) request(ctx context.Context, path string, body []byte, out any) 
 	}
 }
 
-var nextLink = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)
+var nextLink = regexp.MustCompile(`(?i)<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?:\s*[,;]|$)`)
+var nextRel = regexp.MustCompile(`(?i);\s*rel\s*=\s*"?next\b`)
 
 func Pages[T any](ctx context.Context, c Client, path string, visit func(T) error) error {
 	return pages(ctx, c, path, "", visit)
@@ -161,7 +163,7 @@ func pages[T any](ctx context.Context, c Client, path, alias string, visit func(
 		}
 		next := nextLink.FindAllStringSubmatch(link, -1)
 		if len(next) == 0 {
-			if strings.Contains(link, "next") {
+			if nextRel.MatchString(link) {
 				return fmt.Errorf("invalid next link")
 			}
 			if link != "" || len(batch) < 100 {
@@ -176,9 +178,24 @@ func pages[T any](ctx context.Context, c Client, path, alias string, visit func(
 			(alias == "" || alias != u.EscapedPath())) {
 			return fmt.Errorf("untrusted pagination link")
 		}
-		if values, ok := u.Query()["page"]; ok && (len(values) != 1 || values[0] != strconv.Itoa(page+1)) {
+		query, err := url.ParseQuery(u.RawQuery)
+		if err != nil {
+			return fmt.Errorf("invalid pagination query")
+		}
+		if values, ok := query["page"]; ok && (len(values) != 1 || values[0] != strconv.Itoa(page+1)) {
 			return fmt.Errorf("skipped or repeated page")
 		}
+		original, _ := url.Parse(base + "1")
+		for key, values := range original.Query() {
+			if key == "page" {
+				continue
+			}
+			if actual, ok := query[key]; ok && !slices.Equal(values, actual) {
+				return fmt.Errorf("pagination parameters changed")
+			}
+			query[key] = values
+		}
+		u.RawQuery = query.Encode()
 		target = u.RequestURI()
 	}
 	return fmt.Errorf("pagination limit")

@@ -116,3 +116,23 @@ func TestRepositoryPageBinding(t *testing.T) {
 		t.Fatal("cross-repository link accepted")
 	}
 }
+
+func TestNextPreservesSelection(t *testing.T) {
+	calls := 0
+	c := Client{HTTP: &http.Client{Transport: roundTrip(func(req *http.Request) *http.Response {
+		calls++
+		if req.URL.Query().Get("state") != "all" || req.URL.Query().Get("per_page") != "100" {
+			t.Fatal("lost filters")
+		}
+		res := reply(200, "[]")
+		if calls == 1 {
+			res.Header.Set("Link", `<https://api.github.com/repos/next/project/issues?page=2>; rel="next"`)
+		} else {
+			res.Header.Set("Link", `<https://api.github.com/repos/next/project/issues?page=1>; rel="prev"`)
+		}
+		return res
+	})}}
+	if err := Pages(t.Context(), c, "/repos/next/project/issues?state=all", func(int) error { return nil }); err != nil || calls != 2 {
+		t.Fatalf("pagination: %v requests: %d", err, calls)
+	}
+}

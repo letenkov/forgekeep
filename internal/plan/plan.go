@@ -192,17 +192,30 @@ func Build(ctx context.Context, h *http.Client, cfg discovery.Config) Plan {
 			break
 		}
 	}
+	owners := map[string]int64{}
+	ambiguous := map[int64]bool{}
 	for _, id := range slices.Sorted(maps.Keys(index)) {
 		e := index[id]
+		key := strings.ToLower(e.Name)
+		if prior, ok := owners[key]; ok {
+			ambiguous[id], ambiguous[prior] = true, true
+		}
+		owners[key] = id
 		plan.add(e.Repo)
 		plan.Repos = append(plan.Repos, e)
 	}
+	ambiguousIDs := slices.Sorted(maps.Keys(ambiguous))
 	conflictIDs := slices.Sorted(maps.Keys(conflicts))
 	for i := range plan.Profiles {
 		a := &plan.Profiles[i]
 		for _, id := range conflictIDs {
 			if e := index[id]; e != nil && slices.Contains(e.Sources["api"], a.Login) {
 				a.Errors = append(a.Errors, fmt.Sprintf("repository %d renamed during scan", id))
+			}
+		}
+		for _, id := range ambiguousIDs {
+			if slices.Contains(index[id].Sources["api"], a.Login) {
+				a.Errors = append(a.Errors, fmt.Sprintf("repository %d shares a name with another ID", id))
 			}
 		}
 		slices.Sort(a.Errors)

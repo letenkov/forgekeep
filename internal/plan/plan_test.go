@@ -90,3 +90,21 @@ func (shared) RoundTrip(r *http.Request) (*http.Response, error) {
 	body := `[{"id":1206,"full_name":"team/old"},{"id":1206,"full_name":"team/new","updated_at":"2026-01-01T00:00:00Z"}]`
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 }
+
+type reusedName struct{}
+
+func (reusedName) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := "[]"
+	if strings.HasSuffix(req.URL.Path, "/repos") {
+		body = `[{"id":11,"full_name":"sample/name"},{"id":12,"full_name":"Sample/Name"}]`
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestAmbiguousSelection(t *testing.T) {
+	cfg := discovery.Config{Profiles: []discovery.Profile{{Login: "sample", Mode: "public"}}}
+	p := Build(t.Context(), &http.Client{Transport: reusedName{}}, cfg)
+	if !p.Partial || p.Unique != 2 || len(p.Profiles[0].Errors) != 2 {
+		t.Fatal("expected partial plan with both IDs")
+	}
+}
